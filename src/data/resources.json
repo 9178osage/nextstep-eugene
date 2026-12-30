@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "resources": [
+    {
+      "id": "eugene-mission",
+      "name": "Eugene Mission Rescue Shelter",
+      "categories": ["shelter", "food"],
+      "description": "Guests can stay up to 14 days and get meals and showers.",
+      "address": "W 2nd Ave and Chambers St, Eugene, OR",
+      "phone": "+15413443251",
+      "website": "https://www.eugenemission.org/",
+      "hours": {
+        "kind": "varies",
+        "note": "Call first. Check in at 8 AM at the west gate. Please arrive no earlier than 7:30 AM."
+      },
+      "barriers": ["sober_space"],
+      "eligibilityNote": "When beds are short, staff draw names. Guests stay on site except for approved trips.",
+      "sourceUrl": "https://www.eugenemission.org/rescueshelter/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "egan-warming-centers",
+      "name": "Egan Warming Centers",
+      "categories": ["shelter"],
+      "description": "Find a warm place to sleep and a meal on cold nights in Eugene and Springfield.",
+      "phone": "+15416070439",
+      "website": "https://eganwarmingcenters.org/",
+      "hours": {
+        "kind": "varies",
+        "season": {
+          "start": "11-15",
+          "end": "03-31"
+        },
+        "note": "Call first. Sites open only on nights with a forecast of 30°F or colder. Ask where to go tonight."
+      },
+      "barriers": ["walk_in"],
+      "eligibilityNote": "Sites can change each night. LTD offers free rides to open sites.",
+      "sourceUrl": "https://eganwarmingcenters.org/about.html",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "eugene-service-station",
+      "name": "Eugene Service Station",
+      "categories": ["day_center", "hygiene", "food"],
+      "description": "Rest, get a meal, take a shower, or wash your clothes.",
+      "address": "450 Highway 99 N, Eugene, OR 97402",
+      "phone": "+15414618688",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:30", "close": "17:00" }],
+          "tue": [{ "open": "08:30", "close": "17:00" }],
+          "wed": [{ "open": "08:30", "close": "17:00" }],
+          "thu": [{ "open": "08:30", "close": "17:00" }],
+          "fri": [{ "open": "08:30", "close": "17:00" }],
+          "sat": [{ "open": "08:30", "close": "17:00" }],
+          "sun": [{ "open": "08:30", "close": "17:00" }]
+        },
+        "note": "Showers and laundry run from 8:30 AM to noon and 2 to 5 PM. Breakfast is at 8:30 AM. Lunch is at noon, or 11 AM on Wednesdays."
+      },
+      "barriers": ["adults_only"],
+      "transit": {
+        "routes": ["40", "41"]
+      },
+      "sourceUrl": "https://www.svdp.us/eugene-service-station/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "first-place-family-center",
+      "name": "First Place Family Center",
+      "categories": ["day_center", "hygiene"],
+      "description": "Families can take showers, wash clothes for free, and get mail here.",
+      "address": "4060 W Amazon Dr, Eugene, OR 97405",
+      "phone": "+15416008444",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "09:00", "close": "17:00" }],
+          "tue": [{ "open": "09:00", "close": "17:00" }],
+          "wed": [{ "open": "09:00", "close": "17:00" }],
+          "thu": [{ "open": "09:00", "close": "17:00" }],
+          "fri": [{ "open": "09:00", "close": "17:00" }],
+          "sat": [{ "open": "09:00", "close": "17:00" }],
+          "sun": [{ "open": "09:00", "close": "17:00" }]
+        }
+      },
+      "barriers": ["families_welcome"],
+      "eligibilityNote": "For families with children under 18. Ask about help finding a place to sleep.",
+      "transit": {
+        "routes": ["36", "24", "28"]
+      },
+      "sourceUrl": "https://www.svdp.us/first-place-family-center/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "food-for-lane-county-dining-room",
+      "name": "Food for Lane County Dining Room",
+      "categories": ["food"],
+      "description": "Sit down for a free hot meal served at your table.",
+      "address": "270 W 8th Ave, Eugene, OR 97401",
+      "phone": "+15413432822",
+      "website": "https://www.foodforlanecounty.org/location/the-dining-room/",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "12:00", "close": "14:45" }],
+          "tue": [{ "open": "12:00", "close": "14:45" }],
+          "wed": [{ "open": "12:00", "close": "14:45" }],
+          "thu": [{ "open": "12:00", "close": "14:45" }]
+        },
+        "note": "The phone goes to the main office. Call on weekdays from 9 AM to 4 PM."
+      },
+      "barriers": ["free", "no_id_needed", "families_welcome"],
+      "eligibilityNote": "Children under 18 need a parent or guardian with them.",
+      "transit": {
+        "routes": ["51", "52"]
+      },
+      "sourceUrl": "https://www.foodforlanecounty.org/food/dining-room/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "catholic-community-services-springfield",
+      "name": "Catholic Community Services of Lane County",
+      "categories": ["food"],
+      "description": "Pick up free groceries at the Springfield food pantry.",
+      "address": "1025 G St, Springfield, OR 97477",
+      "phone": "+15413453628",
+      "website": "https://www.ccslc.org/",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:00", "close": "12:00" }],
+          "wed": [{ "open": "08:00", "close": "12:00" }],
+          "fri": [{ "open": "08:00", "close": "12:00" }]
+        },
+        "note": "For the food pantry, ask for extension 4005.",
+        "closedDates": ["2027-01-01"]
+      },
+      "barriers": ["no_id_needed", "free"],
+      "eligibilityNote": "Income limits apply. You can get food without a fixed address. Bring bags or a box.",
+      "transit": {
+        "routes": ["17", "18"]
+      },
+      "sourceUrl": "https://www.foodforlanecounty.org/location/ccs-springfield/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "white-bird-clinic",
+      "name": "White Bird Medical Clinic",
+      "categories": ["health"],
+      "description": "Get care in person or by phone and ask about fees based on your income.",
+      "address": "1400 Mill St, Eugene, OR",
+      "phone": "+15414844800",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "09:00", "close": "12:00" }, { "open": "13:00", "close": "17:30" }],
+          "tue": [{ "open": "09:00", "close": "12:00" }, { "open": "13:00", "close": "17:30" }],
+          "wed": [{ "open": "09:00", "close": "12:00" }, { "open": "13:00", "close": "17:30" }],
+          "thu": [{ "open": "09:00", "close": "12:00" }, { "open": "13:00", "close": "17:30" }],
+          "fri": [{ "open": "09:00", "close": "12:00" }, { "open": "13:00", "close": "17:30" }]
+        },
+        "note": "Call before you go. Some same-day visits may be open."
+      },
+      "barriers": ["appointment_needed", "wheelchair_access", "spanish_spoken"],
+      "sourceUrl": "https://whitebirdclinic.org/services/medical/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "community-health-centers-lane",
+      "name": "RiverStone Clinic",
+      "categories": ["health"],
+      "description": "Get checkups, shots, and care for the whole family.",
+      "address": "2073 Olympic St, Springfield, OR 97477",
+      "phone": "+15416823550",
+      "website": "https://www.lanecountyor.gov/cms/one.aspx?pageId=4133182",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:00", "close": "17:00" }],
+          "tue": [{ "open": "08:00", "close": "17:00" }],
+          "wed": [{ "open": "08:00", "close": "17:00" }],
+          "thu": [{ "open": "08:00", "close": "17:00" }],
+          "fri": [{ "open": "08:00", "close": "17:00" }]
+        },
+        "note": "Call to book a visit. The phone line closes from noon to 1 PM."
+      },
+      "barriers": ["appointment_needed", "spanish_spoken"],
+      "eligibilityNote": "Ask about lower fees based on what you earn.",
+      "transit": {
+        "routes": ["13", "18"]
+      },
+      "sourceUrl": "https://gethelp.211info.org/agency/19987/15839/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "eugene-public-library-downtown",
+      "name": "Eugene Public Library (Downtown)",
+      "categories": ["day_center", "jobs"],
+      "description": "Use free Wi-Fi, charge your phone, or use a computer to look for work.",
+      "address": "100 W 10th Ave, Eugene, OR 97401",
+      "phone": "+15416825450",
+      "website": "https://www.eugene-or.gov/1022/Computers-and-printing",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "09:30", "close": "18:00" }],
+          "fri": [{ "open": "09:30", "close": "18:00" }],
+          "sat": [{ "open": "09:30", "close": "18:00" }],
+          "tue": [{ "open": "09:30", "close": "20:00" }],
+          "wed": [{ "open": "09:30", "close": "20:00" }],
+          "thu": [{ "open": "09:30", "close": "20:00" }],
+          "sun": [{ "open": "13:00", "close": "17:00" }]
+        },
+        "specialHours": [
+          { "date": "2026-12-31", "open": "09:30", "close": "18:00" }
+        ],
+        "closedDates": ["2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-19", "2027-07-04", "2027-09-06", "2027-11-11", "2027-11-25", "2027-12-25", "2028-01-01"]
+      },
+      "barriers": ["free", "walk_in"],
+      "eligibilityNote": "You can use a computer for one hour a day without a library card.",
+      "transit": {
+        "routes": ["EmX"],
+        "stop": "Eugene Station"
+      },
+      "sourceUrl": "https://www.eugene-or.gov/1019/Hours-and-locations",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "oregon-dmv-eugene",
+      "name": "Oregon DMV (Eugene)",
+      "categories": ["id_documents"],
+      "description": "Apply for an Oregon ID card or replace one you lost.",
+      "address": "499 Valley River Center, Eugene, OR 97401",
+      "phone": "+15416867855",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:00", "close": "17:00" }],
+          "tue": [{ "open": "08:00", "close": "17:00" }],
+          "wed": [{ "open": "10:00", "close": "17:00" }],
+          "thu": [{ "open": "08:00", "close": "17:00" }],
+          "fri": [{ "open": "08:00", "close": "17:00" }]
+        },
+        "note": "Book a time at DMV2U. A few same-day spots may be open.",
+        "closedDates": ["2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-11", "2027-11-25", "2027-11-26", "2027-12-24"]
+      },
+      "barriers": ["appointment_needed"],
+      "eligibilityNote": "Ask what papers to bring and how much the card costs.",
+      "transit": {
+        "routes": ["66", "67"],
+        "stop": "Valley River Station"
+      },
+      "sourceUrl": "https://www.oregon.gov/odot/dmv/pages/offices/eugenedtc.aspx",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "social-security-eugene",
+      "name": "Social Security Office (Eugene)",
+      "categories": ["id_documents"],
+      "description": "Get a new Social Security card or replace a lost card for free.",
+      "address": "2504 Oakmont Way, Eugene, OR 97401",
+      "phone": "+18007721213",
+      "website": "https://www.ssa.gov/locator",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "09:00", "close": "16:00" }],
+          "tue": [{ "open": "09:00", "close": "16:00" }],
+          "wed": [{ "open": "09:00", "close": "16:00" }],
+          "thu": [{ "open": "09:00", "close": "16:00" }],
+          "fri": [{ "open": "09:00", "close": "16:00" }]
+        },
+        "note": "Call the national line to book a visit before you go.",
+        "closedDates": ["2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11", "2027-11-25", "2027-12-24", "2027-12-31"]
+      },
+      "barriers": ["free", "appointment_needed"],
+      "transit": {
+        "routes": ["66", "67"]
+      },
+      "sourceUrl": "https://www.eugene-or.gov/DocumentCenter/View/80821/Community-Resource-Guide#page=57",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "ltd-customer-service",
+      "name": "LTD Customer Service Center",
+      "categories": ["transit"],
+      "description": "Get help with bus passes, plan a trip, or ask about a lost item.",
+      "address": "1080 Willamette St, Eugene, OR 97401",
+      "phone": "+15416875555",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "07:00", "close": "18:00" }],
+          "tue": [{ "open": "07:00", "close": "18:00" }],
+          "wed": [{ "open": "07:00", "close": "18:00" }],
+          "thu": [{ "open": "07:00", "close": "18:00" }],
+          "fri": [{ "open": "07:00", "close": "18:00" }]
+        },
+        "specialHours": [
+          { "date": "2027-01-01", "open": "09:00", "close": "17:00" },
+          { "date": "2027-05-31", "open": "09:00", "close": "17:00" },
+          { "date": "2027-07-04", "open": "09:00", "close": "17:00" },
+          { "date": "2027-09-06", "open": "09:00", "close": "17:00" }
+        ],
+        "note": "Call for other holiday hours. Hours also change the day after Thanksgiving.",
+        "closedDates": ["2027-11-25", "2027-12-25"]
+      },
+      "barriers": ["walk_in"],
+      "transit": {
+        "routes": ["EmX"],
+        "stop": "Eugene Station"
+      },
+      "sourceUrl": "https://www.ltd.org/riders-guide/customer-service/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "worksource-lane",
+      "name": "WorkSource Oregon Lane",
+      "categories": ["jobs"],
+      "description": "Get free help to find a job or learn new skills for work.",
+      "address": "2510 Oakmont Way, Eugene, OR 97401",
+      "phone": "+15416867601",
+      "website": "https://worksourceoregon.org/contact/worksource-oregon-office-contact-list.html",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:30", "close": "17:00" }],
+          "tue": [{ "open": "08:30", "close": "17:00" }],
+          "wed": [{ "open": "08:30", "close": "17:00" }],
+          "thu": [{ "open": "08:30", "close": "17:00" }],
+          "fri": [{ "open": "08:30", "close": "17:00" }]
+        },
+        "note": "Call to check holiday hours.",
+        "closedDates": ["2027-01-01"]
+      },
+      "barriers": ["free"],
+      "transit": {
+        "routes": ["66", "67"]
+      },
+      "sourceUrl": "https://oregonworkforcepartnership.org/worksource-oakmont/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "lane-community-college",
+      "name": "Lane Community College Career Pathways",
+      "categories": ["jobs"],
+      "description": "Talk to a coach about short job training programs and help while you study.",
+      "address": "4000 E 30th Ave, Eugene, OR 97405",
+      "phone": "+15414634701",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "08:30", "close": "17:00" }],
+          "tue": [{ "open": "08:30", "close": "17:00" }],
+          "wed": [{ "open": "08:30", "close": "17:00" }],
+          "thu": [{ "open": "08:30", "close": "15:00" }],
+          "fri": [{ "open": "08:30", "close": "15:00" }]
+        },
+        "note": "These are lobby hours. Go to Building 4, Room 210. Call first during school breaks.",
+        "closedDates": ["2027-01-01", "2027-01-18", "2027-02-15", "2027-05-07", "2027-05-31", "2027-06-18"]
+      },
+      "barriers": [],
+      "eligibilityNote": "Ask which programs you can join. Some offer help for students who get SNAP.",
+      "transit": {
+        "routes": ["81", "82", "85", "92", "98"]
+      },
+      "sourceUrl": "https://www.lanecc.edu/programs-academics/academic-departments/workforce-development/career-pathways",
+      "lastVerified": "2026-12-30",
+      "published": true
+    },
+    {
+      "id": "hosea-youth-services",
+      "name": "Hosea Youth Services",
+      "categories": ["day_center", "hygiene", "food"],
+      "description": "Stop in for a meal, a shower, clean clothes, or a place to rest.",
+      "address": "834 Monroe St, Eugene, OR 97402",
+      "phone": "+15413445583",
+      "website": "https://www.hoseayouth.org/contact-hosea/",
+      "hours": {
+        "kind": "weekly",
+        "weekly": {
+          "mon": [{ "open": "11:00", "close": "18:30" }],
+          "tue": [{ "open": "11:00", "close": "18:30" }],
+          "wed": [{ "open": "11:00", "close": "18:30" }],
+          "thu": [{ "open": "11:00", "close": "18:30" }],
+          "fri": [{ "open": "11:00", "close": "15:00" }]
+        },
+        "note": "Daytime visits only. The center is inside the church at 8th and Monroe."
+      },
+      "barriers": ["youth_only", "walk_in"],
+      "eligibilityNote": "For ages 16 to 24. There are lockers and kennels for pets.",
+      "sourceUrl": "https://www.hoseayouth.org/drop-in-center/",
+      "lastVerified": "2026-12-30",
+      "published": true
+    }
+  ]
+}

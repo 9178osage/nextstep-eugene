@@ -1,0 +1,14 @@
+# Only upload the Next.js app and the files needed to build it.
+/*
+!/src
+!/src/**
+!/public
+!/public/**
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/next.config.ts
+!/postcss.config.mjs
+.env*
+*.pem
+.DS_Store

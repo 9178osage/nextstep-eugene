@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "phases": [
+    {
+      "id": "stay-safe",
+      "title": "Stay safe today",
+      "summary": "Start with what you need most right now.",
+      "steps": [
+        {
+          "id": "safe-sleep",
+          "title": "Find a safe place to sleep",
+          "description": "Call a shelter to ask about beds tonight and when to get in line.",
+          "category": "shelter"
+        },
+        {
+          "id": "food-today",
+          "title": "Get a hot meal",
+          "description": "Check meal times and ask when the last meal is served.",
+          "category": "food"
+        },
+        {
+          "id": "shower-laundry",
+          "title": "Take a shower and wash clothes",
+          "description": "Ask the desk how to sign up for a shower or a load of wash.",
+          "whatToBring": ["Clean clothes if you have them", "Clothes to wash"],
+          "category": "hygiene"
+        },
+        {
+          "id": "free-health-care",
+          "title": "Ask about free or low-cost care",
+          "description": "Ask the clinic if you can get free care and when you can come in.",
+          "category": "health"
+        }
+      ]
+    },
+    {
+      "id": "get-papers",
+      "title": "Get your papers",
+      "summary": "Find a way to get mail, prove who you are, and get around.",
+      "steps": [
+        {
+          "id": "mail-address",
+          "title": "Get a place to get mail",
+          "description": "Ask a day center if it can hold your mail and when to pick it up.",
+          "category": "day_center"
+        },
+        {
+          "id": "birth-certificate",
+          "title": "Get your birth certificate",
+          "description": "Call the records office where you were born. Ask how to get a copy and what it costs.",
+          "category": "id_documents"
+        },
+        {
+          "id": "oregon-id",
+          "title": "Get an Oregon ID card",
+          "description": "Call the DMV to check which papers you need and how much to pay.",
+          "whatToBring": ["The papers the DMV asks for", "A way to pay the fee"],
+          "category": "id_documents"
+        },
+        {
+          "id": "bus-pass",
+          "title": "Get a bus pass",
+          "description": "Tell the bus desk where you need to go and ask about lower fares.",
+          "category": "transit"
+        }
+      ]
+    },
+    {
+      "id": "find-work",
+      "title": "Find work",
+      "summary": "Get help with job skills and your next job search.",
+      "steps": [
+        {
+          "id": "job-center",
+          "title": "Visit a job center",
+          "description": "Ask a job coach to help you find work that fits your skills and hours.",
+          "category": "jobs"
+        },
+        {
+          "id": "simple-resume",
+          "title": "Make a simple resume",
+          "description": "List your skills and past work, including tasks you did to help others.",
+          "whatToBring": ["Notes on past jobs", "Dates you worked, if you know them"],
+          "category": "jobs"
+        },
+        {
+          "id": "free-training",
+          "title": "Start free job training",
+          "description": "Ask which classes are free and how to sign up.",
+          "category": "jobs"
+        },
+        {
+          "id": "first-day",
+          "title": "Apply and get ready for day one",
+          "description": "Send in a job form and plan your ride so you can get there on time.",
+          "category": "jobs"
+        }
+      ]
+    }
+  ]
+}

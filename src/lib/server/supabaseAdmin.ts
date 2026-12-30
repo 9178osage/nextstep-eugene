@@ -1,0 +1,104 @@
+import 'server-only';
+import { resolveSupabasePublic } from '../config';
+import type { ResourceRow } from '../rowMapping';
+import { restRequest } from '../supabaseRest';
+import type { ReportStatus } from '../types';
+
+export function getServerSupabase(env: NodeJS.ProcessEnv = process.env) {
+  const config = resolveSupabasePublic(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  if (!config) return null;
+  return {
+    url: config.url,
+    publicKey: config.key,
+    secretKey: env.SUPABASE_SECRET_KEY?.trim() || null,
+  };
+}
+
+export class MissingSecretError extends Error {}
+export class ConflictError extends Error {}
+export class NotFoundError extends Error {}
+export class UpstreamError extends Error {
+  constructor(readonly status: number, readonly code?: string) {
+    super('Upstream request failed');
+  }
+}
+
+/** PostgREST errors can contain row contents. Keep only recognizable error codes. */
+function errorCode(value: unknown): string | undefined {
+  if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string') {
+    if (/^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(value.code)) return value.code;
+  }
+}
+
+async function query(path: string, admin: boolean, init: RequestInit = {}) {
+  const config = getServerSupabase();
+  if (!config) throw new UpstreamError(0);
+  const key = admin ? config.secretKey : config.publicKey;
+  if (!key) throw new MissingSecretError();
+
+  // Do not follow a redirect with our API key or cache a private response.
+  const response = await restRequest(config.url, key, `/rest/v1/${path}`, {
+    ...init,
+    cache: 'no-store',
+    redirect: 'error',
+  }).catch(() => { throw new UpstreamError(0); });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = errorCode(body);
+    if (response.status === 409 && code === '23505') throw new ConflictError();
+    throw new UpstreamError(response.status, code);
+  }
+  if (!Array.isArray(body)) throw new UpstreamError(response.status);
+  return { rows: body as unknown[], range: response.headers.get('content-range') };
+}
+
+export async function selectResources(opts: { includeUnpublished: boolean }): Promise<unknown[]> {
+  const all = opts.includeUnpublished;
+  const path = `resources?select=*&order=id.asc${all ? '' : '&published=eq.true'}`;
+  const resources: unknown[] = [];
+  // Supabase caps the number of rows per response. Use its total, not a guessed page size.
+  for (;;) {
+    const offset = resources.length;
+    const { rows, range } = await query(offset ? `${path}&offset=${offset}` : path, all, {
+      headers: { Prefer: 'count=exact' },
+    });
+    if (!rows.length) break;
+    resources.push(...rows);
+    const total = Number(range?.split('/')[1]);
+    if (!Number.isFinite(total) || resources.length >= total) break;
+  }
+  return resources;
+}
+
+async function writeRow(path: string, method: 'POST' | 'PATCH', data: unknown): Promise<unknown> {
+  const { rows } = await query(path, true, {
+    method,
+    headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify(data),
+  });
+  if (!rows.length && method === 'PATCH') throw new NotFoundError();
+  if (rows.length !== 1) throw new UpstreamError(0);
+  return rows[0];
+}
+
+export function insertResource(row: ResourceRow): Promise<unknown> {
+  return writeRow('resources', 'POST', row);
+}
+
+export function updateResourceRow(row: ResourceRow): Promise<unknown> {
+  const { id, ...changes } = row;
+  return writeRow(`resources?id=eq.${encodeURIComponent(id)}`, 'PATCH', changes);
+}
+
+export async function selectReports(status: ReportStatus): Promise<unknown[]> {
+  const path = `reports?select=*,resources(name)&status=eq.${status}&order=created_at.desc&limit=100`;
+  const { rows } = await query(path, true);
+  return rows.slice(0, 100);
+}
+
+export function updateReportRow(id: string, status: ReportStatus): Promise<unknown> {
+  return writeRow(`reports?id=eq.${encodeURIComponent(id)}&select=*,resources(name)`, 'PATCH', {
+    status,
+    resolved_at: status === 'new' ? null : new Date().toISOString(),
+  });
+}
