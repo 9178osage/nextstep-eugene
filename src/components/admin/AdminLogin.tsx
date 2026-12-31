@@ -24,9 +24,9 @@ function readAttempts(): { failures: number; until: number } {
   return { failures: 0, until: 0 };
 }
 
-function recordFailure() {
+function recordFailure(throttled = false) {
   const failures = readAttempts().failures + 1;
-  const raw = JSON.stringify(failures >= 5
+  const raw = JSON.stringify(throttled || failures >= 5
     ? { failures: 0, until: Date.now() + 30_000 }
     : { failures, until: 0 });
   unsaved = writeRaw(attemptsKey, raw, 'session') ? null : raw;
@@ -64,22 +64,24 @@ interface Props {
 function problem(error: unknown): string {
   if (error instanceof AdminError) {
     if (error.kind === 'unauthorized') return "That passcode didn't work.";
+    if (error.kind === 'rate_limited') return 'Too many tries. Please wait.';
     if (error.kind === 'disabled') return 'Admin is turned off. Check the server settings.';
     if (error.kind === 'missing_config') return `Set ${error.missing ?? 'the missing server setting'} and try again.`;
   }
   return "Couldn't sign in. Check your connection and try again.";
 }
 
-function savedPasscode() {
-  return readRaw(KEYS.adminPasscode, 'session');
+function sessionSnapshot() {
+  return retryTime() || readRaw(KEYS.adminPasscode, 'session');
 }
 
 export function AdminLogin({ adminState, onUnlocked }: Props) {
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const retryAt = useSyncExternalStore(subscribe, retryTime, () => 0);
-  const saved = useSyncExternalStore(subscribe, savedPasscode, () => null);
+  const snapshot = useSyncExternalStore(subscribe, sessionSnapshot, () => null);
+  const retryAt = typeof snapshot === 'number' ? snapshot : 0;
+  const saved = typeof snapshot === 'string' ? snapshot : null;
   const restoring = Boolean(saved && !message && !retryAt);
 
   // Never show the workspace based on a stored passcode alone.
@@ -91,6 +93,7 @@ export function AdminLogin({ adminState, onUnlocked }: Props) {
     }, (error) => {
       if (!active) return;
       removeKey(KEYS.adminPasscode, 'session');
+      if (error instanceof AdminError && error.kind === 'rate_limited') recordFailure(true);
       setMessage(problem(error));
     });
     return () => { active = false; };
@@ -109,6 +112,7 @@ export function AdminLogin({ adminState, onUnlocked }: Props) {
       onUnlocked(passcode, mode);
     } catch (error) {
       if (error instanceof AdminError && error.kind === 'unauthorized') recordFailure();
+      if (error instanceof AdminError && error.kind === 'rate_limited') recordFailure(true);
       setMessage(problem(error));
     } finally {
       setBusy(false);

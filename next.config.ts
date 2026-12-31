@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { contentSecurityPolicy } from './src/lib/securityPolicy';
 
 /**
  * Build version for the Service Worker URL and cache names.
@@ -25,8 +26,11 @@ const securityHeaders = [
   },
   {
     key: 'Content-Security-Policy',
-    value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    value: contentSecurityPolicy(),
   },
+  ...(process.env.NODE_ENV === 'production' ? [
+    { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+  ] : []),
 ];
 
 const noIndexHeaders = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];

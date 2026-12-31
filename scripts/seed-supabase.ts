@@ -1,16 +1,16 @@
 // Node CLI only. Read credentials at runtime and never print them or the upstream body.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { toResourceRow } from '../src/lib/rowMapping';
+import { supabaseOrigin } from '../src/lib/config';
+import { toResourceWrite } from '../src/lib/rowMapping';
 import { restRequest } from '../src/lib/supabaseRest';
 import { sanitizeResources } from '../src/lib/validation';
 
 export async function seedSupabase(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = supabaseOrigin(env.NEXT_PUBLIC_SUPABASE_URL, env.NODE_ENV === 'production');
   const key = env.SUPABASE_SECRET_KEY?.trim();
-  if (!url) throw new Error('Set NEXT_PUBLIC_SUPABASE_URL in .env.local.');
   if (!key) throw new Error('Set SUPABASE_SECRET_KEY in .env.local.');
 
   const data = JSON.parse(await readFile('src/data/resources.json', 'utf8'));
@@ -28,7 +28,7 @@ export async function seedSupabase(
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates,return=minimal',
     },
-    body: JSON.stringify(valid.map(toResourceRow)),
+    body: JSON.stringify(valid.map(toResourceWrite)),
   }).catch(() => { throw new Error('Could not connect to Supabase. Check your settings.'); });
   if (!response.ok) throw new Error(`Supabase rejected the import (HTTP ${response.status}).`);
   return valid.length;

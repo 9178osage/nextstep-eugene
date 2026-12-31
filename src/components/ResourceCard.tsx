@@ -1,9 +1,30 @@
-import { Bus, ChevronDown, CircleAlert, CircleCheck, Clock3, Flag, MapPin, Navigation, Phone } from 'lucide-react';
+import { Bus, ChevronDown, CircleAlert, CircleCheck, Clock3, ExternalLink, Flag, MapPin, Navigation, Phone } from 'lucide-react';
 import { daysBetween, directionsUrl, formatPacificDate, formatPhone, isStale, telHref } from '@/lib/format';
 import { describeRanges, describeWeek, isInSeason } from '@/lib/hoursEngine';
 import type { HoursSpec, LiveStatus, Resource } from '@/lib/types';
 import { BARRIER_TAGS } from '@/lib/vocab';
 import { categoryIcons, statusIcons } from './icons';
+
+// The same icons recur on every card. Define their paths once in the list.
+const cardIcons = { Bus, ChevronDown, CircleAlert, CircleCheck, Clock3, ExternalLink, Flag, MapPin, Navigation, Phone };
+
+export function ResourceSymbols() {
+  return (
+    <svg aria-hidden="true" width="0" height="0" className="absolute">
+      {Object.entries(cardIcons).map(([name, Icon]) => (
+        <symbol key={name} id={`card-${name}`} viewBox="0 0 24 24"><Icon size={24} /></symbol>
+      ))}
+    </svg>
+  );
+}
+
+function CardIcon({ name, size, className }: { name: keyof typeof cardIcons; size: number; className?: string }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} className={className}>
+      <use href={`#card-${name}`} />
+    </svg>
+  );
+}
 
 interface Props {
   resource: Resource;
@@ -58,10 +79,10 @@ export function ResourceCard({ resource: r, status, today, online, onReport }: P
         <ul className="flex flex-wrap gap-x-4 gap-y-2">
           {r.barriers.map((id) => {
             const { tone, label } = BARRIER_TAGS[id];
-            const Icon = tone === 'ok' ? CircleCheck : CircleAlert;
+            const icon = tone === 'ok' ? 'CircleCheck' : 'CircleAlert';
             return (
               <li key={id} className="tag">
-                <Icon className={tone === 'ok' ? 'text-open' : 'text-soon'} size={20} aria-hidden="true" />
+                <CardIcon name={icon} className={tone === 'ok' ? 'text-open' : 'text-soon'} size={20} />
                 {label}
               </li>
             );
@@ -69,17 +90,17 @@ export function ResourceCard({ resource: r, status, today, online, onReport }: P
         </ul>
       )}
       {r.eligibilityNote && <p>{r.eligibilityNote}</p>}
-      {r.address && <p className="flex gap-2 text-ink-muted"><MapPin className="mt-1" size={21} aria-hidden="true" />{r.address}</p>}
+      {r.address && <p className="flex gap-2 text-ink-muted"><CardIcon name="MapPin" className="mt-1" size={21} />{r.address}</p>}
       {r.transit && (
         <p className="flex gap-2 text-ink-muted">
-          <Bus className="mt-1" size={21} aria-hidden="true" />LTD {r.transit.routes.join(', ')}
+          <CardIcon name="Bus" className="mt-1" size={21} />LTD {r.transit.routes.join(', ')}
           {r.transit.stop && ' · ' + r.transit.stop}
         </p>
       )}
       <details>
         <summary className="flex justify-between border-y border-line">
-          <span className="flex items-center gap-2"><Clock3 size={20} aria-hidden="true" />See hours</span>
-          <ChevronDown className="disclosure" aria-hidden="true" size={20} />
+          <span className="flex items-center gap-2"><CardIcon name="Clock3" size={20} />See hours</span>
+          <CardIcon name="ChevronDown" className="disclosure" size={20} />
         </summary>
         {today && <UpcomingChanges hours={r.hours} today={today} />}
         <dl className="py-2">
@@ -91,24 +112,31 @@ export function ResourceCard({ resource: r, status, today, online, onReport }: P
         </dl>
       </details>
       {today && isStale(r.lastVerified, today) && <p className="notice">This info may be old. Call first if you can.</p>}
-      {(r.phone || r.address) && (
+      {(r.phone || r.address || r.website) && (
         <div className="actions">
           {r.phone && (
             <a className="btn primary" href={telHref(r.phone)} aria-label={`Call ${r.name}, ${formatPhone(r.phone)}`}>
-              <Phone aria-hidden="true" size={20} />Call
+              <CardIcon name="Phone" size={20} />Call
             </a>
           )}
           {r.address && (
             <a className="btn" href={directionsUrl(r.address)} target="_blank" rel="noopener noreferrer">
-              <Navigation aria-hidden="true" size={19} />
+              <CardIcon name="Navigation" size={19} />
               <span>Bus directions{!online && <span className="block font-normal">Needs internet</span>}</span>
+            </a>
+          )}
+          {r.website && (
+            <a className="btn" href={r.website} target="_blank" rel="noopener noreferrer"
+              aria-label={`Website for ${r.name}${online ? '' : '. Needs internet'}`}>
+              <CardIcon name="ExternalLink" size={19} />
+              <span>Website{!online && <span className="block font-normal">Needs internet</span>}</span>
             </a>
           )}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <p className="text-neutral">Info checked {formatPacificDate(r.lastVerified)}</p>
-        <button onClick={(e) => onReport(r, e.currentTarget)}><Flag aria-hidden="true" size={18} />Report a problem</button>
+        <button onClick={(e) => onReport(r, e.currentTarget)}><CardIcon name="Flag" size={18} />Report a problem</button>
       </div>
     </article>
   );

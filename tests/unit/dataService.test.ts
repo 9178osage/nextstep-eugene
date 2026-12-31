@@ -126,3 +126,63 @@ it('keeps bundled places on timeout when no valid snapshot exists', async () => 
     stop();
   }
 });
+
+it('replaces local overrides from a different tab and forgets failed saves on clear', async () => {
+  const service = await loadService(false);
+  const local = await import('@/lib/localStore');
+  const stop = service.subscribe(vi.fn());
+  try {
+    const place = service.getServerSnapshot().resources[0];
+    localStorage.setItem(KEYS.localResources, JSON.stringify({
+      version: 1, upserts: { [place.id]: { ...place, published: false } },
+    }));
+    window.dispatchEvent(new StorageEvent('storage', { key: KEYS.localResources }));
+    expect(service.getSnapshot().resources.some((r) => r.id === place.id)).toBe(false);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('Full'); });
+    expect(local.saveLocalResource({ ...place, id: 'unsaved' })).toBe(false);
+    expect(service.getSnapshot().resources.at(-1)?.id).toBe('unsaved');
+    localStorage.removeItem(KEYS.localResources);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEYS.localResources }));
+    expect(service.getSnapshot()).toBe(service.getServerSnapshot());
+    expect(local.getLocalUpserts()).toEqual({});
+  } finally {
+    stop();
+  }
+});
+
+it('picks up newer snapshots across tabs and never writes a response started before a clear', async () => {
+  const service = await loadService(true);
+  const snapshot = JSON.stringify({
+    schemaVersion: 1, source: 'supabase', fetchedAt: '2026-01-01', resources: [bundle.resources[1]],
+  });
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ source: 'supabase', resources: [bundle.resources[0]] }))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }))
+    .mockRejectedValue(new Error('Offline')));
+  const stop = service.subscribe(vi.fn());
+  try {
+    await service.refresh();
+    localStorage.setItem(KEYS.snapshot, snapshot);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEYS.snapshot }));
+    expect(service.getSnapshot().resources).toEqual([bundle.resources[1]]);
+    const pending = service.refresh();
+    localStorage.removeItem(KEYS.snapshot);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEYS.snapshot }));
+    expect(service.getSnapshot()).toBe(service.getServerSnapshot());
+    finish(Response.json({ source: 'supabase', resources: [bundle.resources[2]] }));
+    await pending;
+    expect(service.getSnapshot()).toBe(service.getServerSnapshot());
+    expect(localStorage.getItem(KEYS.snapshot)).toBeNull();
+  } finally {
+    stop();
+  }
+  localStorage.setItem(KEYS.snapshot, snapshot);
+  const unsubscribe = service.subscribe(vi.fn());
+  try {
+    await service.refresh();
+    expect(service.getSnapshot().resources).toEqual([bundle.resources[1]]);
+  } finally {
+    unsubscribe();
+  }
+});

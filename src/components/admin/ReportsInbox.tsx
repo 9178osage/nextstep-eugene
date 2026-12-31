@@ -1,4 +1,5 @@
 import { Check, Pencil, Plus, X } from 'lucide-react';
+import { REPORT_PAGE_SIZE } from '@/lib/config';
 import { formatPacificDateTime } from '@/lib/format';
 import type { ReportStatus, Resource, StoredReport } from '@/lib/types';
 import { CATEGORIES, REPORT_KIND_OPTIONS, REPORT_STATUSES } from '@/lib/vocab';
@@ -8,6 +9,9 @@ const labels: Record<ReportStatus, string> = { new: 'New', resolved: 'Done', dis
 interface Props {
   reports: StoredReport[] | null;
   loading: boolean;
+  offset?: number;
+  total?: number;
+  onPage?(offset: number): void;
   resourcesById: ReadonlyMap<string, Resource>;
   status: ReportStatus;
   onFilter(status: ReportStatus): void;
@@ -18,6 +22,7 @@ interface Props {
 
 export function ReportsInbox({
   reports, loading, resourcesById, status, onFilter, onStatus, onEditPlace, onCreatePlace,
+  offset = 0, total = reports?.length ?? 0, onPage,
 }: Props) {
   return (
     <section className="stack" aria-label="Reports inbox">
@@ -29,6 +34,23 @@ export function ReportsInbox({
         ))}
       </div>
       {loading && <p role="status">Loading reports…</p>}
+      {reports && (total > 0 || offset > 0) && (
+        <div className="actions">
+          {onPage && offset > 0 && (
+            <button className="btn" onClick={() => onPage(Math.max(0, offset - REPORT_PAGE_SIZE))}>
+              Previous page
+            </button>
+          )}
+          <p role="status">
+            {onPage && total > REPORT_PAGE_SIZE && offset < total
+              ? `${offset + 1}–${Math.min(offset + REPORT_PAGE_SIZE, total)} of ${total} reports`
+              : total === 1 ? '1 report' : `${total} reports`}
+          </p>
+          {onPage && offset + REPORT_PAGE_SIZE < total && (
+            <button className="btn" onClick={() => onPage(offset + REPORT_PAGE_SIZE)}>Next page</button>
+          )}
+        </div>
+      )}
       {reports?.length === 0 && <p className="panel" role="status">No reports here.</p>}
       {reports?.map((report) => {
         const { id, kind, resourceId, placeCategory, createdAt } = report;

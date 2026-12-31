@@ -13,9 +13,14 @@ import { isReportStatus } from '@/lib/vocab';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request): Promise<Response> {
-  const denied = denyUnauthorized(request);
+  const denied = await denyUnauthorized(request);
   if (denied) return denied;
-  const status = new URL(request.url).searchParams.get('status') ?? 'new';
+  const params = new URL(request.url).searchParams;
+  const status = params.get('status') ?? 'new';
+  const offset = params.get('offset') ?? '0';
+  if (!/^(0|[1-9]\d{0,8})$/.test(offset)) {
+    return adminResponse({ error: 'invalid_body', issues: [{ path: 'offset', message: 'Use a valid page.' }] }, 400);
+  }
   if (!isReportStatus(status)) {
     return adminResponse({
       error: 'invalid_body',
@@ -24,9 +29,9 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!getServerSupabase()) return adminResponse({ mode: 'local', reports: [] });
   try {
-    const rows = await selectReports(status);
+    const { rows, total } = await selectReports(status, Number(offset));
     const reports = rows.map(fromReportRow).filter((report) => report !== null);
-    return adminResponse({ mode: 'supabase', reports });
+    return adminResponse({ mode: 'supabase', reports, total });
   } catch (error) {
     return apiError(error);
   }

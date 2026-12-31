@@ -3,7 +3,7 @@ import bundle from '@/data/resources.json';
 import { APP_MODE, NETWORK_TIMEOUT_MS, SNAPSHOT_SCHEMA_VERSION } from './config';
 import { dayIndexFromDate } from './hoursEngine';
 import { getLocalUpserts, subscribeLocalStore } from './localStore';
-import { KEYS, readRaw, writeRaw } from './storage';
+import { KEYS, readLocalValue, subscribeLocalChanges, writeLocalValue } from './storage';
 import type { Resource, ResourceSnapshot } from './types';
 import { sanitizeResources } from './validation';
 
@@ -87,7 +87,7 @@ const listeners = new Set<() => void>();
 let state = initial;
 let active: Promise<void> | null = null;
 let stopLocal: (() => void) | undefined;
-let loaded = false;
+let loaded: string | null | undefined;
 
 export function getAllForAdmin(): Resource[] {
   return mergeLocalOverrides(bundled, getLocalUpserts());
@@ -107,6 +107,19 @@ function loadLocal(): void {
   }
   const resources = publicOnly(mergeLocalOverrides(bundled, upserts));
   publish({ ...initial, source: 'local', resources });
+}
+
+function loadSnapshot(cleared = false): void {
+  const raw = readLocalValue(KEYS.snapshot);
+  if (!cleared && loaded === raw) return;
+  loaded = raw;
+  // A request started before another tab cleared or replaced the snapshot is obsolete.
+  active = null;
+  const saved = parseSnapshot(raw);
+  publish(saved?.resources.length ? {
+    source: 'snapshot', resources: publicOnly(saved.resources),
+    fetchedAt: saved.fetchedAt, refreshing: false,
+  } : initial);
 }
 
 async function requestPlaces(): Promise<RefreshOutcome> {
@@ -130,20 +143,25 @@ export function refresh(): Promise<void> {
     loadLocal();
     return Promise.resolve();
   }
+  loadSnapshot();
   if (active) return active;
-  active = requestPlaces().then((outcome) => {
+  const request = requestPlaces().then((outcome) => {
+    loadSnapshot();
+    if (active !== request) return;
     const next = decideRefresh(state, outcome);
     // A failed refresh retains the previous list and timestamp, even if its source is Supabase.
     if (next.resources !== state.resources && next.fetchedAt) {
-      writeRaw(KEYS.snapshot, serializeSnapshot({
+      loaded = serializeSnapshot({
         schemaVersion: SNAPSHOT_SCHEMA_VERSION,
         source: 'supabase',
         fetchedAt: next.fetchedAt,
         resources: next.resources,
-      }));
+      });
+      writeLocalValue(KEYS.snapshot, loaded);
     }
     publish(next);
-  }).finally(() => { active = null; });
+  }).finally(() => { if (active === request) active = null; });
+  active = request;
   publish({ ...state, refreshing: true });
   return active;
 }
@@ -156,16 +174,9 @@ export function subscribe(listener: () => void): () => void {
       loadLocal();
     } else {
       window.addEventListener('online', refresh);
-      if (!loaded) {
-        loaded = true;
-        const saved = parseSnapshot(readRaw(KEYS.snapshot));
-        if (saved?.resources.length) {
-          publish({
-            source: 'snapshot', resources: publicOnly(saved.resources),
-            fetchedAt: saved.fetchedAt, refreshing: false,
-          });
-        }
-      }
+      stopLocal = subscribeLocalChanges((key) => {
+        if (key === null || key === KEYS.snapshot) loadSnapshot(key === null);
+      });
       void refresh();
     }
   }

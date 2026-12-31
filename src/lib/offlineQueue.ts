@@ -2,7 +2,7 @@ import { APP_MODE, QUEUE_LIMIT, SUPABASE_PUBLIC } from './config';
 import { newUuid } from './format';
 import { addLocalReport } from './localStore';
 import { toReportInsertRow } from './rowMapping';
-import { KEYS, readRaw, writeRaw } from './storage';
+import { KEYS, readRaw, subscribeLocalChanges, writeRaw } from './storage';
 import { restRequest } from './supabaseRest';
 import type { QueuedReport, ValidationIssue } from './types';
 import { normalizeReportDraft } from './validation';
@@ -80,12 +80,12 @@ function createQueueStore(deps: QueueDependencies) {
 
   // A second tab may have enqueued, sent or cleared reports while this page was idle.
   // Read before every change as storage events need not have arrived yet.
-  function sync(): void {
+  function sync(cleared = false): void {
     const raw = deps.read();
-    if (raw === saved) return;
+    if (!cleared && raw === saved) return;
     const previousCount = items.length;
     const shared = parseQueue(raw);
-    if (dirty && raw !== null) {
+    if (!cleared && dirty && raw !== null) {
       // Replay only additions and removals that failed to persist. An explicit clear wins.
       const before = new Set(parseQueue(saved).map(({ id }) => id));
       const current = new Set(items.map(({ id }) => id));
@@ -186,14 +186,36 @@ function createQueueStore(deps: QueueDependencies) {
 
 const localSender: Sender = async (report) => addLocalReport(report) ? 'accepted' : 'retry';
 
+let retryAt = 0;
+let retryTimer: number | undefined;
+
+export function waitingForReportQuota(): boolean {
+  return retryAt > Date.now();
+}
+
+function retryWhenReady() {
+  window.clearTimeout(retryTimer);
+  if (waitingForReportQuota()) {
+    retryTimer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') void queue.flush();
+    }, retryAt - Date.now());
+  }
+}
+
 const supabaseSender: Sender = async (report) => {
-  if (!SUPABASE_PUBLIC) return 'retry';
+  if (!SUPABASE_PUBLIC || waitingForReportQuota()) return 'retry';
   const { url, key } = SUPABASE_PUBLIC;
   const response = await restRequest(url, key, '/rest/v1/reports', {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify(toReportInsertRow(report)),
   });
+  if (response.status === 429) {
+    // The database replenishes one slot per minute. Do not spin on a full queue.
+    retryAt = Date.now() + 60_000;
+    retryWhenReady();
+  }
   const body = response.status === 409 ? await response.json().catch(() => null) : null;
   return classifyResponse(response.status, body);
 };
@@ -213,19 +235,24 @@ export const queue = browserStore.queue;
 
 export function startQueueSync(): () => void {
   const flush = () => void queue.flush();
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === queueKey) browserStore.sync();
-  };
+  const stopStorage = subscribeLocalChanges((key) => {
+    if (key === null) {
+      retryAt = 0;
+      window.clearTimeout(retryTimer);
+    }
+    if (key === null || key === queueKey) browserStore.sync(key === null);
+  });
   const onVisibility = () => {
     if (document.visibilityState === 'visible') flush();
   };
   window.addEventListener('online', flush);
-  window.addEventListener('storage', onStorage);
   document.addEventListener('visibilitychange', onVisibility);
+  retryWhenReady();
   flush();
   return () => {
+    window.clearTimeout(retryTimer);
     window.removeEventListener('online', flush);
-    window.removeEventListener('storage', onStorage);
+    stopStorage();
     document.removeEventListener('visibilitychange', onVisibility);
   };
 }

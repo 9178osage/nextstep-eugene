@@ -9,7 +9,7 @@ import { getLiveStatus, pacificToday } from '@/lib/hoursEngine';
 import { filterResources, sortByStatus } from '@/lib/resourceList';
 import { CATEGORIES, CATEGORY_IDS } from '@/lib/vocab';
 import { categoryIcons, PageTitle } from './icons';
-import { ResourceCard } from './ResourceCard';
+import { ResourceCard, ResourceSymbols } from './ResourceCard';
 import { useReportModal } from './ReportModalProvider';
 
 export function GetHelpView() {
@@ -27,6 +27,7 @@ export function GetHelpView() {
 
   return (
     <>
+      <ResourceSymbols />
       <PageTitle>Need help today</PageTitle>
       <div role="group" aria-label="Filter by category" className="categories">
         <button className="chip" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>

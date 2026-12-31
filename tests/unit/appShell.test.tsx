@@ -10,7 +10,6 @@ import { APP_VERSION } from '@/lib/config';
 import { KEYS } from '@/lib/storage';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
-vi.mock('next/link', () => ({ default: 'a' }));
 
 beforeEach(() => {
   vi.mocked(usePathname).mockReturnValue('/');

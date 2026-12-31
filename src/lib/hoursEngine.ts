@@ -388,6 +388,29 @@ function closedForSeason(date: string, season: Season): LiveStatus {
   };
 }
 
+/** A long break can outlast the forecast without ending the current season. */
+function opensLaterThisSeason(hours: WeeklyLike, clock: WallClock, lastDay: number): boolean {
+  const { season } = hours;
+  if (!season || !isInSeason(clock.date, season)) return false;
+  const year = Number(clock.date.slice(0, 4)) + (clock.date.slice(5) > season.end ? 1 : 0);
+  // In a common year a window ending Feb 29 includes dates through Feb 28.
+  const end = dayIndexFromDate(`${String(year).padStart(4, '0')}-${season.end}`)
+    ?? toDayIndex({ year, month: 2, day: 28 });
+  if (end <= lastDay) return false;
+
+  // Only the presence of a shift matters here. Avoid building or sorting more blocks.
+  const daysOff = new Set(hours.closedDates);
+  const special = hours.kind === 'weekly' ? new Set(hours.specialHours?.map((range) => range.date)) : null;
+  for (let day = lastDay + 1; day <= end; day++) {
+    const date = dateFromDayIndex(day);
+    if (daysOff.has(date)) continue;
+    if (hours.kind === 'always' || special?.has(date) || hours.weekly[dayKeyFromDayIndex(day)]?.length) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Compute the badge and the next known change from a validated schedule. */
 export function getLiveStatus(
   hours: HoursSpec,
@@ -422,7 +445,10 @@ export function getLiveStatus(
       changeAt: end,
     };
   }
-  return hours.season ? closedForSeason(clock.date, hours.season) : { kind: 'closed', label: 'Closed' };
+  if (hours.season && !opensLaterThisSeason(hours, clock, lastDay)) {
+    return closedForSeason(clock.date, hours.season);
+  }
+  return { kind: 'closed', label: 'Closed' };
 }
 
 /** Display a day's regular or special periods without changing their original order in storage. */

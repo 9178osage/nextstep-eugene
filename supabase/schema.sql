@@ -47,7 +47,80 @@ create table if not exists public.reports (
   constraint new_place_has_name check (kind <> 'new_place' or coalesce(place_name, '') ~ '[^[:space:]]')
 );
 
+-- Apply the same protocol checks to upgrades and fresh installs. Never rewrite existing data.
+alter table public.resources
+  drop constraint if exists resources_web_protocol,
+  drop constraint if exists resources_source_protocol;
+alter table public.resources
+  add constraint resources_web_protocol check (website ~* '^https?://[^[:space:]/?#]'),
+  add constraint resources_source_protocol check (source_url ~* '^https?://[^[:space:]/?#]');
+
 create index if not exists reports_status_created_idx on public.reports (status, created_at desc);
+
+-- Two project-wide counters. No IP addresses, device IDs, passcodes or report contents.
+create schema if not exists nse_private;
+revoke all on schema nse_private from public, anon, authenticated;
+create table if not exists nse_private.limits (
+  bucket text primary key,
+  failures integer not null default 0,
+  until_at timestamptz not null default '-infinity'
+);
+revoke all on nse_private.limits from public, anon, authenticated;
+insert into nse_private.limits (bucket) values ('admin'), ('reports') on conflict do nothing;
+
+-- Serialize decisions for the single shared admin account across server instances.
+create or replace function public.nse_admin_attempt(failed boolean)
+  returns table (retry_after integer)
+  language plpgsql security definer set search_path = '' as $$
+declare
+  counter nse_private.limits%rowtype;
+  current_time_at timestamptz;
+begin
+  select * into strict counter from nse_private.limits where bucket = 'admin' for update;
+  current_time_at := clock_timestamp();
+  if counter.until_at <= current_time_at then
+    counter.failures := 0;
+  elsif counter.failures >= 5 then
+    return query select ceil(extract(epoch from counter.until_at - current_time_at))::integer;
+    return;
+  end if;
+  update nse_private.limits
+     set failures = case when failed then counter.failures + 1 else 0 end,
+         until_at = current_time_at + interval '30 seconds'
+   where bucket = 'admin';
+  return query select 0;
+end;
+$$;
+revoke all on function public.nse_admin_attempt(boolean) from public, anon, authenticated;
+grant execute on function public.nse_admin_attempt(boolean) to service_role;
+
+-- Charge each row, including bulk inserts. Capacity 60 accommodates a full 50-item
+-- offline queue. Refill one slot per minute. Rollback also refunds failed inserts.
+create or replace function nse_private.accept_report() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+declare
+  arrival timestamptz := clock_timestamp();
+begin
+  update nse_private.limits
+     set until_at = greatest(arrival, until_at) + interval '1 minute'
+   where bucket = 'reports' and until_at <= arrival + interval '59 minutes';
+  if not found then
+    raise sqlstate 'PT429' using message = 'Please try again later.';
+  end if;
+  -- A place can disappear while a report is queued. Preserve the note and treat a
+  -- missing and an unpublished target alike before the foreign key is checked.
+  if new.resource_id is not null and not exists (
+    select 1 from public.resources where id = new.resource_id and published
+  ) then
+    new.resource_id := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function nse_private.accept_report() from public, anon, authenticated;
+drop trigger if exists reports_accept on public.reports;
+create trigger reports_accept before insert on public.reports
+  for each row execute function nse_private.accept_report();
 
 create or replace function public.set_updated_at() returns trigger
   language plpgsql set search_path = '' as $$

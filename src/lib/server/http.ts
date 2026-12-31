@@ -7,6 +7,7 @@ import {
   getServerSupabase,
   MissingSecretError,
   NotFoundError,
+  recordAdminAttempt,
   UpstreamError,
 } from './supabaseAdmin';
 
@@ -66,8 +67,35 @@ export function adminResponse(data: unknown, status = 200): Response {
   return jsonResponse(data, { status, cache: 'no-store' });
 }
 
-export function denyUnauthorized(request: Request): Response | null {
+// Local mode has no shared database. Keep one account-wide counter across both routes.
+const server = globalThis as typeof globalThis & { nseAttempts?: { count: number; until: number } };
+function localCooldown(failed: boolean) {
+  const now = Date.now();
+  const state = server.nseAttempts;
+  if (state && state.until > now && state.count >= 5) return Math.ceil((state.until - now) / 1000);
+  const previous = state && state.until > now ? state.count : 0;
+  server.nseAttempts = failed ? { count: previous + 1, until: now + 30_000 } : undefined;
+  return 0;
+}
+
+export async function denyUnauthorized(request: Request): Promise<Response | null> {
   const guard = checkAdmin(request);
+  if (!guard.ok && (guard.status === 503 || !request.headers.has('authorization'))) {
+    return adminResponse({ error: guard.error }, guard.status);
+  }
+  try {
+    const wait = getServerSupabase()?.secretKey
+      ? await recordAdminAttempt(!guard.ok)
+      : localCooldown(!guard.ok);
+    if (wait > 0) {
+      const response = adminResponse({ error: 'rate_limited' }, 429);
+      response.headers.set('Retry-After', String(wait));
+      return response;
+    }
+  } catch (error) {
+    // Do not fall back to per-process limits on a cloud database outage.
+    return apiError(error);
+  }
   return guard.ok ? null : adminResponse({ error: guard.error }, guard.status);
 }
 
@@ -92,7 +120,7 @@ export async function adminWrite<T>(
   validate: (value: unknown) => Result<T>,
   save: (value: T) => Promise<Response>,
 ): Promise<Response> {
-  const denied = denyUnauthorized(request);
+  const denied = await denyUnauthorized(request);
   if (denied) return denied;
   if (!getServerSupabase()) return adminResponse({ error: 'local_mode' }, 409);
   const body = await readJsonBody(request);

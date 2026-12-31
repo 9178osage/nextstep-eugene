@@ -1,5 +1,5 @@
 import 'server-only';
-import { resolveSupabasePublic } from '../config';
+import { REPORT_PAGE_SIZE, resolveSupabasePublic } from '../config';
 import type { ResourceRow } from '../rowMapping';
 import { restRequest } from '../supabaseRest';
 import type { ReportStatus } from '../types';
@@ -45,11 +45,30 @@ async function query(path: string, admin: boolean, init: RequestInit = {}) {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const code = errorCode(body);
+    // Another moderator may empty the last page between clicks.
+    const range = response.headers.get('content-range');
+    if (response.status === 416 && code === 'PGRST103' && path.startsWith('reports?') &&
+        range && /^\*\/\d+$/.test(range)) {
+      return { rows: [], range };
+    }
     if (response.status === 409 && code === '23505') throw new ConflictError();
     throw new UpstreamError(response.status, code);
   }
   if (!Array.isArray(body)) throw new UpstreamError(response.status);
   return { rows: body as unknown[], range: response.headers.get('content-range') };
+}
+
+/** Only the outcome reaches the shared counter. Never forward an admin credential. */
+export async function recordAdminAttempt(failed: boolean): Promise<number> {
+  const { rows } = await query('rpc/nse_admin_attempt', true, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ failed }),
+  });
+  const wait = (rows[0] as { retry_after?: number } | undefined)?.retry_after;
+  if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 30) {
+    throw new UpstreamError(0);
+  }
+  return wait;
 }
 
 export async function selectResources(opts: { includeUnpublished: boolean }): Promise<unknown[]> {
@@ -90,10 +109,22 @@ export function updateResourceRow(row: ResourceRow): Promise<unknown> {
   return writeRow(`resources?id=eq.${encodeURIComponent(id)}`, 'PATCH', changes);
 }
 
-export async function selectReports(status: ReportStatus): Promise<unknown[]> {
-  const path = `reports?select=*,resources(name)&status=eq.${status}&order=created_at.desc&limit=100`;
-  const { rows } = await query(path, true);
-  return rows.slice(0, 100);
+export async function selectReports(status: ReportStatus, offset: number) {
+  const path = `reports?select=*,resources(name)&status=eq.${status}&order=created_at.desc,id.desc`;
+  const rows: unknown[] = [];
+  // A project can have a lower PostgREST row cap than our page size.
+  for (;;) {
+    const start = offset + rows.length;
+    const page = await query(`${path}&limit=${REPORT_PAGE_SIZE - rows.length}&offset=${start}`, true, {
+      headers: { Prefer: 'count=exact' },
+    });
+    rows.push(...page.rows.slice(0, REPORT_PAGE_SIZE - rows.length));
+    const count = Number(page.range?.split('/')[1]);
+    const total = Number.isSafeInteger(count) && count >= 0 ? count : start + page.rows.length;
+    if (!page.rows.length || rows.length >= REPORT_PAGE_SIZE || offset + rows.length >= total) {
+      return { rows, total };
+    }
+  }
 }
 
 export function updateReportRow(id: string, status: ReportStatus): Promise<unknown> {

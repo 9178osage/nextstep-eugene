@@ -27,6 +27,21 @@ it('shows the initial hours check without inventing contact details or warnings'
   expect(screen.queryByRole('list')).not.toBeInTheDocument();
 });
 
+it('links to the website even without a phone or address and flags it offline', () => {
+  const resource = { ...place, website: 'https://example.org/services' };
+  const card = (online: boolean) =>
+    <ResourceCard resource={resource} today={null} online={online} status={null} onReport={vi.fn()} />;
+  const { rerender } = render(card(true));
+  const link = screen.getByRole('link', { name: 'Website for Test Library' });
+  expect(link).toHaveAttribute('href', resource.website);
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(screen.queryByText('Needs internet')).not.toBeInTheDocument();
+  rerender(card(false));
+  expect(link).toHaveAccessibleName('Website for Test Library. Needs internet');
+  expect(screen.getByText('Needs internet')).toBeVisible();
+});
+
 it('shows access details, warns offline, and passes the report trigger back for focus', () => {
   const resource: Resource = {
     ...place,

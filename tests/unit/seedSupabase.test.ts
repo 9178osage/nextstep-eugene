@@ -31,7 +31,7 @@ afterEach(() => {
 
 it('upserts all rows by ID with a secret key and no bearer token', async () => {
   vi.mocked(readFile).mockResolvedValue(JSON.stringify({
-    resources: [place, { ...place, id: 'other', published: false }],
+    resources: [{ ...place, name: ' Center ', description: '  Eat lunch. ' }, { ...place, id: 'other', published: false }],
   }));
   fetch.mockResolvedValue(new Response(null, { status: 201 }));
   expect(await seedSupabase(env)).toBe(2);
@@ -45,13 +45,14 @@ it('upserts all rows by ID with a secret key and no bearer token', async () => {
   expect(headers.get('Prefer')).toBe('resolution=merge-duplicates,return=minimal');
   const rows = JSON.parse(String(init?.body));
   expect(rows).toMatchObject([
-    { id: 'center', last_verified: '2026-12-01', phone: null },
+    { id: 'center', name: 'Center', description: 'Eat lunch.', last_verified: '2026-12-01', phone: null },
     { id: 'other', published: false },
   ]);
   expect(rows[0]).not.toHaveProperty('updated_at');
 });
 
 it('stops before sending if configuration or any record is invalid', async () => {
+  await expect(seedSupabase({ ...env, NEXT_PUBLIC_SUPABASE_URL: 'http://example.org' })).rejects.toThrow('HTTPS');
   await expect(seedSupabase({ ...env, NEXT_PUBLIC_SUPABASE_URL: '' })).rejects.toThrow('NEXT_PUBLIC_SUPABASE_URL');
   await expect(seedSupabase({ ...env, SUPABASE_SECRET_KEY: '' })).rejects.toThrow('SUPABASE_SECRET_KEY');
   vi.mocked(readFile).mockResolvedValue(JSON.stringify({ resources: [place, null] }));

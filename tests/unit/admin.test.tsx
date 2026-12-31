@@ -40,6 +40,22 @@ async function unlock() {
   await act(async () => click('Unlock'));
 }
 
+async function openCloud() {
+  fetch.mockResolvedValueOnce(Response.json({ mode: 'supabase' }))
+    .mockResolvedValueOnce(Response.json({ resources: [getAllForAdmin()[0]] }));
+  render(<AdminApp adminState="enabled" mode="supabase" />);
+  await unlock();
+}
+
+function addPlace() {
+  click('Add place');
+  fill('Name', 'Test');
+  fill('Description', 'Get lunch.');
+  fireEvent.click(screen.getByLabelText('Food'));
+  fill('Source URL', 'https://example.org/');
+  click('Use today’s date');
+}
+
 it('shows only the disabled notice when production has no passcode', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('ADMIN_PASSCODE', '');
@@ -131,6 +147,16 @@ it('validates each field and keeps edits on a failed save, including midnight an
   }
 });
 
+it('locks and closes a draft when another tab clears the app', async () => {
+  render(local);
+  await unlock();
+  addPlace();
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage })); });
+  expect(screen.getByRole('button', { name: 'Unlock' })).toBeVisible();
+  expect(screen.queryByLabelText('Place ID')).toBeNull();
+  expect(sessionStorage.getItem(KEYS.adminPasscode)).toBeNull();
+});
+
 it('keeps a report in New and shows the save error when the status cannot be stored', async () => {
   addLocalReport({
     id: 'pending', kind: 'new_place', createdAt: '2026-12-01T13:00:00Z',
@@ -191,19 +217,15 @@ it('recovers from a failed cloud load, reserves damaged IDs, and updates the clo
       resources: [], invalid: [{ index: 0, id: 'test', issues: [{ path: 'id', message: 'Check ID.' }] }],
     }))
     .mockImplementationOnce(async (_, init) => Response.json({ resource: JSON.parse(String(init?.body)) }))
-    .mockResolvedValueOnce(Response.json({ reports: [report] }))
-    .mockResolvedValueOnce(Response.json({ report: { ...report, status: 'resolved' } }));
+    .mockResolvedValueOnce(Response.json({ reports: [report], total: 1 }))
+    .mockResolvedValueOnce(Response.json({ report: { ...report, status: 'resolved' } }))
+    .mockResolvedValueOnce(Response.json({ reports: [], total: 0 }));
   render(<AdminApp adminState="enabled" mode="supabase" />);
   await unlock();
   expect(screen.getByRole('button', { name: 'Reports' })).toBeDisabled();
   await act(async () => click('Reload list'));
   expect(screen.getByText(/Check test in Supabase/)).toBeVisible();
-  click('Add place');
-  fill('Name', 'Test');
-  fill('Description', 'Get lunch.');
-  fireEvent.click(screen.getByLabelText('Food'));
-  fill('Source URL', 'https://example.org/');
-  click('Use today’s date');
+  addPlace();
   await act(async () => click('Save'));
   expect(screen.getByRole('article', { name: 'Test' })).toBeVisible();
   expect(fetch.mock.calls[3][1]?.method).toBe('POST');
@@ -212,9 +234,154 @@ it('recovers from a failed cloud load, reserves damaged IDs, and updates the clo
   expect(screen.getByRole('heading', { name: 'Test' })).toBeVisible();
   await act(async () => click('Mark done'));
   expect(fetch.mock.calls[5][1]?.method).toBe('PATCH');
+  expect(fetch.mock.calls[6][0]).toBe('/api/reports?status=new');
   expect(screen.getByText('No reports here.')).toBeVisible();
   expect(localStorage.getItem(KEYS.localResources)).toBeNull();
   expect(localStorage.getItem(KEYS.localReports)).toBeNull();
+});
+
+it.each([
+  ['Save', 401, 'unauthorized'],
+  ['Save', 503, 'admin_disabled'],
+  ['Unpublish', 401, 'unauthorized'],
+  ['Unpublish', 503, 'admin_disabled'],
+] as const)('locks after %s returns %i %s', async (action, status, error) => {
+  await openCloud();
+  if (action === 'Save') addPlace();
+  fetch.mockResolvedValueOnce(Response.json({ error }, { status }));
+  await act(async () => click(action));
+  expect(sessionStorage.getItem(KEYS.adminPasscode)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Lock' })).toBeNull();
+  expect(screen.queryByLabelText('Place ID')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent(status === 401 ? 'Sign in again' : 'turned off');
+  expect(screen.getByRole('button', { name: 'Unlock' })).toHaveProperty('disabled', status === 503);
+});
+
+it('keeps a draft through conflicts and server errors and makes the next ID usable', async () => {
+  await openCloud();
+  const missing = () => Response.json({ error: 'missing_config', missing: 'TEST_SETTING' }, { status: 503 });
+  fetch.mockResolvedValueOnce(missing());
+  await act(async () => click('Unpublish'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Set TEST_SETTING');
+  addPlace();
+  for (const id of ['test-2', 'test-3']) {
+    fetch.mockResolvedValueOnce(Response.json({
+      error: 'id_taken', issues: [{ path: 'id', message: 'Already used.' }],
+    }, { status: 409 }));
+    await act(async () => click('Save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('We picked a new one.');
+    expect(screen.getByLabelText('Place ID')).toHaveValue(id);
+    expect(screen.getByLabelText('Place ID')).toHaveAttribute('readonly');
+  }
+  fetch.mockResolvedValueOnce(missing())
+    .mockResolvedValueOnce(Response.json({ error: 'rate_limited' }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({
+      error: 'invalid_body', issues: [{ path: 'description', message: 'Check this text.' }],
+    }, { status: 400 }))
+    .mockImplementationOnce(async (_, init) => Response.json({ resource: JSON.parse(String(init?.body)) }));
+  await act(async () => click('Save'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Set TEST_SETTING');
+  await act(async () => click('Save'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+  await act(async () => click('Save'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Check the fields');
+  expect(screen.getByLabelText('Description')).toHaveAccessibleDescription('Check this text.');
+  expect(screen.getByLabelText('Description')).toHaveFocus();
+  expect(screen.getByLabelText('Description')).toHaveValue('Get lunch.');
+  await act(async () => click('Save'));
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ id: 'test-3' });
+  expect(screen.getByRole('article', { name: 'Test' })).toBeVisible();
+});
+
+it('warns about browser space and retries the same in-memory place when storage recovers', async () => {
+  render(local);
+  await unlock();
+  addPlace();
+  const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Full'); });
+  try {
+    await act(async () => click('Save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Free up space');
+    expect(screen.getByLabelText('Place ID')).toHaveValue('test');
+    expect(localStorage.getItem(KEYS.localResources)).toBeNull();
+  } finally {
+    blocked.mockRestore();
+  }
+  await act(async () => click('Save'));
+  const saved = JSON.parse(localStorage.getItem(KEYS.localResources)!);
+  expect(Object.keys(saved.upserts)).toEqual(['test']);
+});
+
+it('pages through cloud reports, resets filters and returns to the previous page after review', async () => {
+  await openCloud();
+  const reports = Array.from({ length: 101 }, (_, index) => ({
+    id: String(index + 1), kind: 'helpful', resourceName: `Place ${index + 1}`,
+    createdAt: '2026-12-01T13:00:00Z', status: 'new', resolvedAt: null,
+  }));
+  fetch.mockImplementation(async (url, init) => {
+    if (init?.method === 'PATCH') return Response.json({ report: { ...reports.pop(), status: 'resolved' } });
+    const params = new URL(String(url), 'https://example.org').searchParams;
+    if (params.get('status') !== 'new') return Response.json({ total: 0, reports: [] });
+    const start = Number(params.get('offset'));
+    return Response.json({ reports: reports.slice(start, start + 100), total: reports.length });
+  });
+  await act(async () => click('Reports'));
+  expect(screen.getByText('1–100 of 101 reports')).toBeVisible();
+  expect(screen.queryByText('Place 101')).toBeNull();
+  await act(async () => click('Next page'));
+  expect(screen.getByText('Place 101')).toBeVisible();
+  await act(async () => click('Done'));
+  expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/reports?status=resolved');
+  await act(async () => click('New'));
+  await act(async () => click('Next page'));
+  await act(async () => click('Dismiss'));
+  expect(screen.getByText('Place 100')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Previous page' })).toBeNull();
+});
+
+it('cleans optional hours and keeps field identity and errors in sync when rows move', async () => {
+  const save = vi.fn<(resource: Resource) => Promise<void>>().mockResolvedValue(undefined);
+  const valid = { open: '09:00', close: '15:30' };
+  const empty = { open: '', close: '' };
+  const initial: Resource = {
+    ...getAllForAdmin()[0],
+    hours: {
+      kind: 'weekly', weekly: { mon: [empty, valid] },
+      specialHours: [{ ...empty, date: '' }, { ...valid, date: '2027-01-04' }],
+      closedDates: ['', '2027-01-05'],
+    },
+  };
+  render(<ResourceForm initial={initial} existingIds={new Set()} onSave={save} onCancel={vi.fn()} />);
+  const date = screen.getByLabelText('Day off 2');
+  const mon = screen.getAllByLabelText('Opens')[1];
+  const special = screen.getAllByLabelText('Date')[1];
+  fill('Hours note', '    ');
+  fill('Start', ' 11-15 ');
+  fill('End', '03-31  ');
+  click('Save');
+  expect(save).not.toHaveBeenCalled();
+  click('Remove Mon hours 1');
+  expect(screen.getAllByLabelText('Opens')[0]).toBe(mon);
+  expect(mon).toHaveAttribute('aria-invalid', 'false');
+  expect(screen.getByLabelText('Day off 1')).toHaveAttribute('aria-invalid', 'true');
+  click('Remove special hours 1');
+  expect(screen.getByLabelText('Date')).toBe(special);
+  expect(special).toHaveAttribute('aria-invalid', 'false');
+  click('Remove day off 1');
+  expect(screen.getByLabelText('Day off 1')).toBe(date);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => click('Save'));
+  expect(save.mock.calls[0][0].hours).toEqual({
+    kind: 'weekly', weekly: { mon: [valid] }, specialHours: [{ ...valid, date: '2027-01-04' }],
+    closedDates: ['2027-01-05'], season: { start: '11-15', end: '03-31' },
+  });
+  click('Remove day off 1');
+  fill('Hours type', 'always');
+  fill('Start', ' ');
+  fill('End', '');
+  fill('Hours note', '   Call first.  ');
+  await act(async () => click('Save'));
+  expect(save.mock.calls[1][0].hours).toEqual({ kind: 'always', note: 'Call first.' });
 });
 
 it('edits multiple special periods on one date, only on weekly schedules', async () => {

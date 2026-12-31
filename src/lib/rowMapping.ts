@@ -114,6 +114,11 @@ export function toResourceRow(r: Resource): ResourceRow {
   } satisfies Record<ResourceColumn, unknown>;
 }
 
+/** Normalize writes from both the admin routes and the seed CLI. */
+export function toResourceWrite(r: Resource): ResourceRow {
+  return toResourceRow({ ...r, name: r.name.trim(), description: r.description.trim() });
+}
+
 /**
  * Renames a row's columns to Resource fields without checking the values. Columns that are `null`
  * or missing are left out, a string `updated_at` becomes `updatedAt`, and a timestamp in

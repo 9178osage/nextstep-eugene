@@ -6,6 +6,7 @@ import { BottomNav } from '@/components/BottomNav';
 import { EmergencyBar } from '@/components/EmergencyBar';
 import { PwaProvider } from '@/components/PwaProvider';
 import { ReportModalProvider } from '@/components/ReportModalProvider';
+import { applyPreferences } from '@/lib/preferencesScript';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,12 +20,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#1D4ED8',
 };
-
-const applyPreferences = `(function(){try{
-  var p=JSON.parse(localStorage.getItem('nse:prefs')||'{}'),d=document.documentElement;
-  if(p.largeText===true)d.setAttribute('data-text','large');
-  if(p.highContrast===true)d.setAttribute('data-contrast','high');
-}catch(e){}})();`;
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import data from '@/data/roadmap.json';
-import { KEYS, readRaw, writeRaw } from './storage';
+import { KEYS, readLocalValue, subscribeLocalChanges, writeLocalValue } from './storage';
 import type { Roadmap } from './types';
 import { validateRoadmap } from './validation';
 
@@ -55,11 +55,22 @@ interface Progress {
 
 const listeners = new Set<() => void>();
 const empty: Progress = { done: new Set(), saveFailed: false };
-let current: Progress | undefined;
+let current = empty;
+let previous: string | null = null;
+let stop: (() => void) | undefined;
 
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  stop ??= subscribeLocalChanges((key) => {
+    if (key === null || key === KEYS.progress) listeners.forEach((fn) => fn());
+  });
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      stop?.();
+      stop = undefined;
+    }
+  };
 }
 
 export function getServerSnapshot(): Progress {
@@ -67,12 +78,17 @@ export function getServerSnapshot(): Progress {
 }
 
 export function getSnapshot(): Progress {
-  current ??= { done: parseProgress(readRaw(KEYS.progress), validStepIds), saveFailed: false };
+  const raw = readLocalValue(KEYS.progress);
+  if (raw !== previous) {
+    previous = raw;
+    current = { done: parseProgress(raw, validStepIds), saveFailed: false };
+  }
   return current;
 }
 
 function save(done: Set<string>): void {
-  const saved = writeRaw(KEYS.progress, serializeProgress(done));
+  previous = serializeProgress(done);
+  const saved = writeLocalValue(KEYS.progress, previous);
   current = { done, saveFailed: !saved };
   listeners.forEach((listener) => listener());
 }

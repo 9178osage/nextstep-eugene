@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Send, X } from 'lucide-react';
 import { APP_MODE, LIMITS } from '@/lib/config';
-import { queue } from '@/lib/offlineQueue';
+import { queue, waitingForReportQuota } from '@/lib/offlineQueue';
 import { CATEGORIES, CATEGORY_IDS, REPORT_KIND_OPTIONS } from '@/lib/vocab';
 import type { Resource } from '@/lib/types';
 
@@ -76,6 +76,8 @@ export function ReportModal({ target, trigger, onClose }: {
       setMessage("We couldn't save your report. Keep this page open and try Send now in Info.");
     } else if (APP_MODE === 'local') {
       setMessage('Your report is waiting. Free up space on this phone, then try Send now in Info.');
+    } else if (waitingForReportQuota()) {
+      setMessage("Saved on this phone. We're busy. Keep this page open. We'll try again in a minute.");
     } else {
       setMessage("Saved on this phone. We'll send it when you're back online.");
     }
@@ -103,18 +105,22 @@ export function ReportModal({ target, trigger, onClose }: {
   return (
     <dialog ref={ref} role="dialog" aria-modal="true" aria-labelledby="report-title"
       onCancel={(e) => { e.preventDefault(); close(); }}>
-      <div className="stack">
+      <form className="stack" onSubmit={(event) => {
+        event.preventDefault();
+        if (stage === 'choose' && isNew) next();
+        if (stage === 'details') void send();
+      }}>
         <div className="flex items-center justify-between gap-2">
           <h2 id="report-title" ref={heading} tabIndex={-1}>
             {stage === 'done' ? message : isNew ? 'Suggest a place' : 'Report a problem'}
           </h2>
-          <button onClick={close} aria-label="Close"><X aria-hidden="true" /></button>
+          <button type="button" onClick={close} aria-label="Close"><X aria-hidden="true" /></button>
         </div>
         <p className="text-ink-muted">{APP_MODE === 'local'
           ? 'Reports stay in this browser. They are not sent to staff.'
           : 'The team that updates this list can read your report.'}</p>
         {stage === 'done' ? (
-          <button className="btn primary" onClick={close}>Done</button>
+          <button type="button" className="btn primary" onClick={close}>Done</button>
         ) : (
           <>
             <p className="text-ink-muted">
@@ -126,16 +132,17 @@ export function ReportModal({ target, trigger, onClose }: {
                 {textField('placeName')}
                 <label className="field">Category
                   <select value={fields.placeCategory} aria-invalid={missingCategory}
+                    aria-describedby={missingCategory ? 'category-error' : undefined}
                     onChange={(e) => setFields({ ...fields, placeCategory: e.target.value })}>
                     <option value="">Pick one</option>
                     {CATEGORY_IDS.map((id) => <option key={id} value={id}>{CATEGORIES[id]}</option>)}
                   </select>
                 </label>
-                {missingCategory && <p className="error" role="alert">Please pick one.</p>}
-                <button className="btn primary" onClick={next}>Next <ChevronRight aria-hidden="true" /></button>
+                {missingCategory && <p id="category-error" className="error" role="alert">Please pick one.</p>}
+                <button type="submit" className="btn primary">Next <ChevronRight aria-hidden="true" /></button>
               </>
             ) : REPORT_KIND_OPTIONS.map((item) => (
-              <button className="btn justify-between" key={item.kind}
+              <button type="button" className="btn justify-between" key={item.kind}
                 onClick={() => { setKind(item.kind); setStage('details'); }}>
                 {item.label}<ChevronRight aria-hidden="true" />
               </button>
@@ -148,11 +155,11 @@ export function ReportModal({ target, trigger, onClose }: {
                   : textField('note')}
                 {message && <p role="alert" className="error">{message}</p>}
                 <div className="actions">
-                  <button className="btn" disabled={busy}
+                  <button type="button" className="btn" disabled={busy}
                     onClick={() => { setStage('choose'); setMessage(''); }}>
                     <ArrowLeft aria-hidden="true" size={20} />Back
                   </button>
-                  <button className="btn primary" disabled={busy} onClick={send}>
+                  <button type="submit" className="btn primary" disabled={busy}>
                     <Send aria-hidden="true" size={20} />{busy ? 'Sending…' : 'Send'}
                   </button>
                 </div>
@@ -160,7 +167,7 @@ export function ReportModal({ target, trigger, onClose }: {
             )}
           </>
         )}
-      </div>
+      </form>
     </dialog>
   );
 }

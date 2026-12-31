@@ -104,6 +104,7 @@ self.addEventListener('activate', (event) => {
 });
 
 let restoring;
+const pendingSaves = new Set();
 function restoreShell() {
   restoring ??= syncShell('repair').finally(() => { restoring = null; });
   return restoring;
@@ -119,6 +120,9 @@ async function saveNavigation(route, response) {
 
 async function checkOffline(port, online) {
   try {
+    // A new page can ask before its navigation has even opened the page cache.
+    // Wait only for writes already underway, never for a slow network navigation.
+    if (pendingSaves.size) await Promise.allSettled(pendingSaves);
     const ready = await syncShell('check');
     port.postMessage(ready);
     if (!ready && online && (await caches.has(PAGE_CACHE) || await caches.has(STATIC_CACHE))) {
@@ -164,7 +168,9 @@ function navigate(event) {
   // after this visit has used the 4-second fallback.
   event.waitUntil(network.then((response) => {
     if (response?.ok && !response.redirected && SHELL_ROUTES.includes(route)) {
-      return saveNavigation(route, response.clone());
+      const saving = saveNavigation(route, response.clone());
+      pendingSaves.add(saving);
+      return saving.finally(() => pendingSaves.delete(saving));
     }
   }).catch(() => {}));
   event.respondWith(navigationResponse(route, network));

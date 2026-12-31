@@ -10,7 +10,7 @@ Find food, shelter, showers, health care and other services in Eugene and Spring
 
 ## Run locally
 
-Use Node.js 26 and npm for the app and test suite.
+The app needs Node.js 20.9 or later. For the full test suite, use Node.js `^22.22.2`, `^24.15.0` or `>=26` with npm.
 
 ```sh
 git clone https://github.com/9178osage/nextstep-eugene.git
@@ -30,9 +30,13 @@ Open [localhost:3000](http://localhost:3000/). With no configuration, the app re
 ### Connect your own Supabase project
 
 1. Run [the database schema](supabase/schema.sql) in your project's SQL Editor. Copy [.env.example](.env.example) to `.env.local` and fill in the project URL, public key and server secret using the comments in the template.
-2. Set a unique `ADMIN_PASSCODE` of at least 12 characters. Keep the passcode and `SUPABASE_SECRET_KEY` on the server. Production administration is disabled without a valid passcode.
+2. Generate a unique `ADMIN_PASSCODE` with at least 12 characters after trimming. Control characters disable production admin. Use a password manager and keep the server settings private.
 3. For a new database, run `npm run seed:supabase`. The importer replaces matching IDs. Back up any changes before repeating an import.
 4. Restart the dev server or rebuild the app. Use a Node.js host with HTTPS and set the same environment variables there. Plans and display preferences stay on each device. Reports sent to your project appear under **Admin → Reports**.
+
+**Upgrading an existing project** requires applying [schema.sql](supabase/schema.sql) before the new app starts. Skip the seed step. The schema checks existing website and source links for HTTP or HTTPS and adds the server-only admin counter. If that counter is unavailable, cloud admin requests fail closed. Use an HTTPS Supabase origin. HTTP is accepted only for loopback development.
+
+Five consecutive failed attempts within the cooldown period block the shared admin account for 30 seconds. Local mode counts attempts per server process. Supabase shares the counter across instances. Anonymous submissions share 60 slots per project, with one slot restored per minute. No IP addresses or device IDs are used. A full queue of 50 can sync in one burst. A throttled report keeps its ID and retries after a minute while the app is visible.
 
 ### Contribute
 
@@ -88,15 +92,17 @@ npm run build && npm start
 
 | 变量 | 填写内容 |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | 项目根 URL，不带 `/rest/v1` |
+| `NEXT_PUBLIC_SUPABASE_URL` | 项目 HTTPS 地址，只填协议、主机和可选端口。本地开发时回环地址可用 HTTP |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 公开的 publishable key（`sb_publishable_…`），也支持旧版 anon JWT |
 | `SUPABASE_SECRET_KEY` | 仅服务端和导入脚本使用的 secret key（`sb_secret_…`），也支持旧版 service_role JWT |
-| `ADMIN_PASSCODE` | 单独生成的管理口令。生产环境未设置或少于 12 个字符时后台关闭 |
+| `ADMIN_PASSCODE` | 单独生成的随机口令。生产环境下去掉首尾空白后须满 12 个字符，不能含控制字符。登录时按原文精确匹配，支持中文和 emoji |
 
 3. 确认项目地址和现有数据后运行 `npm run seed:supabase`。脚本先校验随包地点，再按 ID 批量写入。**相同 ID 的字段会被随包数据覆盖**，包括发布状态。已有人工编辑时先备份和比对。脚本不删除其他 ID，也不导入反馈。
 4. 重启开发服务器或重新构建生产包。只有两个 `NEXT_PUBLIC_SUPABASE_*` 变量都非空时才启用云端模式。在独立测试项目中检查公开列表、后台下架、反馈提交和审核。两个私密变量切勿加 `NEXT_PUBLIC_` 前缀。新密钥只放入 `apikey` 请求头，旧版以 `eyJ` 开头的 JWT 还会带上 Bearer 认证头。
 
-云端模式先读取有效快照或随包数据，再经 `GET /api/resources` 刷新。刷新失败保留现有列表。匿名反馈通过公开密钥写到 PostgREST，按 UUID 去重，待发队列上限为 50 条。启动、恢复联网、页面重新可见或提交新反馈时会重试。请保持应用打开直到待发数清零。
+**已有数据库升级**时先执行 [schema.sql](supabase/schema.sql)，跳过数据导入。脚本会检查已有官网和来源链接是否使用 HTTP 或 HTTPS，发现不合规记录时整笔回滚。新后台依赖仅服务端可调用的 `nse_admin_attempt` 函数，计数服务不可用时会拒绝管理请求。
+
+云端模式先读取有效快照或随包数据，再经 `GET /api/resources` 刷新。刷新失败保留现有列表。匿名反馈通过公开密钥写到 PostgREST，按 UUID 去重，待发队列上限为 50 条。数据库按项目共用 60 个提交名额，每分钟恢复 1 个。遇到 429 时保留原队列，页面可见时一分钟后自动重试。请保持应用打开直到待发数清零。地点在排队时下架或被删除，反馈仍保留，地点关联置空。后台按状态显示总数，每页最多 100 条。
 
 ## 自动化检查
 
@@ -147,4 +153,6 @@ psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql -f supabase/schem
 
 使用支持 Next.js 16 App Router 和 Node.js 路由的主机，例如 Vercel，或在自管服务器上执行 `npm ci`、`npm run build`、`npm start`。生产站点从独立 HTTPS 域名根路径提供，保留 `/api`、`/admin` 和 `/sw.js`，静态导出无法提供这些服务端接口。
 
-在托管平台配置环境变量。构建期和运行期使用相同的公开配置，变更公开配置后重新构建。私密变量由服务端环境注入。保持 `/sw.js` 可重新验证，避免代理缓存管理响应或记录认证头和反馈正文。管理页的失败等待只作用于当前会话，可在入口对管理请求做限流。正式发布前在预览环境复查密钥扫描、生产构建、上述离线和真机流程。
+在托管平台配置环境变量。构建期和运行期使用相同的公开配置，变更公开配置后重新构建。私密变量由服务端环境注入。保持 `/sw.js` 可重新验证，避免代理缓存管理响应或记录认证头和反馈正文。正式发布前在预览环境复查密钥扫描、生产构建、上述离线和真机流程。
+
+管理接口每次失败后保留计数 30 秒，连续失败 5 次后锁定共享口令 30 秒。云端实例共用数据库计数，本地模式按服务进程计数。管理和反馈限流均不保存 IP 或设备标识。共享额度耗尽时也会影响其他人，可按实际流量调整数据库额度，并在入口增加流量保护。生产环境启用 HSTS，管理页用每次请求新生成的 nonce 和偏好脚本哈希约束脚本。静态公共页面保留 Next.js 初始化需要的内联脚本，禁用内联事件处理器，网络请求限于本站和配置的 Supabase 项目。

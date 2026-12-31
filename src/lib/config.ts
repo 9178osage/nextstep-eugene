@@ -28,6 +28,9 @@ export const NETWORK_TIMEOUT_MS = 10_000;
 /** Most reports the Offline_Queue keeps on the phone. */
 export const QUEUE_LIMIT = 50;
 
+/** Maximum reports in one page of the cloud inbox. */
+export const REPORT_PAGE_SIZE = 100;
+
 /** Version stored in each Resource_Snapshot. Snapshots with another version are discarded. */
 export const SNAPSHOT_SCHEMA_VERSION = 1;
 
@@ -69,15 +72,26 @@ export interface SupabasePublicConfig {
   key: string;
 }
 
-/**
- * Public Supabase settings, or null in Local_Mode (either value missing or blank).
- * Both values are trimmed, and trailing slashes are removed from the URL.
- */
+/** Only a project origin can receive API keys. Allow local Supabase over HTTP in development. */
+export function supabaseOrigin(value?: string, production = process.env.NODE_ENV === 'production'): string {
+  const raw = value?.trim();
+  if (raw && /^https?:\/\/[^/?#\\\s@]+\/*$/i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      const host = /^[a-z0-9.-]+$/i.test(url.hostname) || url.hostname.startsWith('[');
+      if (host && (url.protocol === 'https:' || (!production && local))) return url.origin;
+    } catch { /* Keep malformed URLs out of error messages. */ }
+  }
+  throw new Error('Set NEXT_PUBLIC_SUPABASE_URL to a valid HTTPS project origin.');
+}
+
+/** A blank pair selects local mode. A misconfigured destination must fail before any request. */
 export function resolveSupabasePublic(url?: string, key?: string): SupabasePublicConfig | null {
   const trimmedUrl = url?.trim() ?? '';
   const trimmedKey = key?.trim() ?? '';
   if (trimmedUrl === '' || trimmedKey === '') return null;
-  return { url: trimmedUrl.replace(/\/+$/, ''), key: trimmedKey };
+  return { url: supabaseOrigin(trimmedUrl), key: trimmedKey };
 }
 
 /** Supabase_Mode when both values are non-empty after trimming; otherwise Local_Mode. */

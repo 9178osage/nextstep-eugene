@@ -2,6 +2,9 @@ import { NETWORK_TIMEOUT_MS, type AppMode } from './config';
 import type { ReportStatus, Resource, StoredReport, ValidationIssue } from './types';
 
 export type AdminErrorKind =
+  | 'id_taken'
+  | 'rate_limited'
+  | 'storage'
   | 'unauthorized'
   | 'disabled'
   | 'local_mode'
@@ -32,7 +35,9 @@ function errorKind(status: number, code?: string): AdminErrorKind {
   if (code === 'admin_disabled') return 'disabled';
   if (code === 'missing_config') return 'missing_config';
   if (code === 'local_mode') return 'local_mode';
-  if (status === 400 || status === 413 || code === 'id_taken') return 'invalid';
+  if (status === 429) return 'rate_limited';
+  if (code === 'id_taken') return 'id_taken';
+  if (status === 400 || status === 413) return 'invalid';
   return 'upstream';
 }
 
@@ -46,7 +51,14 @@ async function request<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
-    const headers = new Headers({ Authorization: `Bearer ${passcode}` });
+    // A distinct scheme prevents encoded values from colliding with legacy Bearer credentials.
+    let authorization = `Bearer ${passcode}`;
+    if (/[^ -~]/.test(passcode) || passcode !== passcode.trim()) {
+      let bytes = '';
+      for (const byte of new TextEncoder().encode(passcode)) bytes += String.fromCharCode(byte);
+      authorization = 'NSE-UTF8 ' + btoa(bytes);
+    }
+    const headers = new Headers({ Authorization: authorization });
     if (body !== undefined) headers.set('Content-Type', 'application/json');
     const response = await fetch(`/api/${path}`, {
       method, headers, body: JSON.stringify(body),
@@ -101,9 +113,15 @@ export async function updateResource(passcode: string, r: Resource): Promise<Res
 }
 
 export async function listReports(passcode: string, status: ReportStatus): Promise<StoredReport[]> {
-  const { reports } = await request<{ reports: StoredReport[] }>(passcode, `reports?status=${status}`);
+  return (await listReportsPage(passcode, status, 0)).reports;
+}
+
+export async function listReportsPage(passcode: string, status: ReportStatus, offset: number) {
+  const path = `reports?status=${status}` + (offset ? `&offset=${offset}` : '');
+  const { reports, total } = await request<{ reports: StoredReport[]; total?: number }>(passcode, path);
   if (!Array.isArray(reports)) throw new AdminError('upstream');
-  return reports;
+  if (total !== undefined && (!Number.isSafeInteger(total) || total < 0)) throw new AdminError('upstream');
+  return { reports, total: total ?? reports.length };
 }
 
 export async function updateReport(

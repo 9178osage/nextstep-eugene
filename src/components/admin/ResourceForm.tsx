@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AdminError } from '@/lib/adminClient';
 import { generateResourceId, normalizePhoneInput } from '@/lib/format';
-import { pacificToday } from '@/lib/hoursEngine';
-import type { Resource, StoredReport, ValidationIssue } from '@/lib/types';
+import { pacificToday, validateHours } from '@/lib/hoursEngine';
+import type { HoursSpec, Resource, StoredReport, ValidationIssue } from '@/lib/types';
 import { validateResource } from '@/lib/validation';
 import { BARRIER_TAG_IDS, BARRIER_TAGS, CATEGORIES, CATEGORY_IDS } from '@/lib/vocab';
 import { Field } from './Field';
@@ -28,6 +28,7 @@ interface Props {
   initial: Draft;
   existingIds: ReadonlySet<string>;
   onSave(resource: Resource): Promise<void>;
+  onSaveError?(error: unknown): string;
   onCancel(): void;
 }
 
@@ -35,7 +36,19 @@ function toggle<T>(items: T[], item: T) {
   return items.includes(item) ? items.filter((id) => id !== item) : [...items, item];
 }
 
-export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) {
+function cleanHours(hours: HoursSpec): HoursSpec {
+  const start = hours.season?.start.trim() ?? '';
+  const end = hours.season?.end.trim() ?? '';
+  const cleaned = {
+    ...hours,
+    note: hours.note?.trim() || undefined,
+    season: start || end ? { start, end } : undefined,
+  };
+  if ('closedDates' in cleaned && !cleaned.closedDates?.length) delete cleaned.closedDates;
+  return cleaned;
+}
+
+export function ResourceForm({ initial, existingIds, onSave, onSaveError, onCancel }: Props) {
   const [draft, setDraft] = useState(initial);
   const [routes, setRoutes] = useState(initial.transit?.routes.join(', ') ?? '');
   const [stop, setStop] = useState(initial.transit?.stop ?? '');
@@ -44,14 +57,25 @@ export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) 
   const [busy, setBusy] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const focusInvalid = useRef(false);
+  const [taken, setTaken] = useState<string[]>([]);
   // A failed local write can leave an in-memory copy. A retry must target the same ID.
-  const [reserved] = useState(() => new Set(existingIds));
-  const id = initial.id ?? generateResourceId(draft.name, reserved);
+  const [localId, setLocalId] = useState<string>();
+  const id = initial.id ?? localId ?? generateResourceId(draft.name, new Set([...existingIds, ...taken]));
 
   useEffect(() => { title.current?.focus(); }, []);
   useEffect(() => {
-    if (issues.length) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (!focusInvalid.current) return;
+    focusInvalid.current = false;
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [issues]);
+
+  function changeHours(hours: HoursSpec) {
+    setDraft({ ...draft, hours });
+    // Paths include row indices, so recalculate errors after an edit or removal.
+    const other = issues.filter(({ path }) => !path.startsWith('hours.'));
+    if (other.length !== issues.length) setIssues([...other, ...validateHours(cleanHours(hours))]);
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -64,6 +88,7 @@ export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) 
       ? { routes: routeList, stop: stop.trim() || undefined } : undefined;
     const result = validateResource({
       ...draft, id, transit,
+      hours: cleanHours(draft.hours),
       name: draft.name.trim(),
       description: draft.description.trim(),
       address: draft.address?.trim() || undefined,
@@ -74,6 +99,7 @@ export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) 
     });
     setMessage('');
     if (!result.ok) {
+      focusInvalid.current = true;
       setIssues(result.issues);
       return;
     }
@@ -82,8 +108,24 @@ export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) 
     try {
       await onSave(result.value);
     } catch (error) {
-      if (error instanceof AdminError && error.issues.length) setIssues(error.issues);
-      setMessage("Couldn't save. Check your connection and try again.");
+      if (error instanceof AdminError) {
+        if (error.kind === 'storage') setLocalId(id);
+        if (error.kind === 'id_taken' && !initial.id) {
+          setTaken((ids) => [...ids, id]);
+          setMessage('That ID is in use. We picked a new one. Save again to use it.');
+          return;
+        }
+        if (error.kind === 'invalid' && error.issues.length) {
+          const body = error.issues.find((issue) => issue.path === 'body');
+          if (body) setMessage(body.message);
+          else {
+            focusInvalid.current = true;
+            setIssues(error.issues);
+          }
+          return;
+        }
+      }
+      setMessage(onSaveError?.(error) ?? "Couldn't save. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -121,7 +163,7 @@ export function ResourceForm({ initial, existingIds, onSave, onCancel }: Props) 
           <Field label="Phone" type="tel" {...text('phone')} />
           <Field label="Website" type="url" {...text('website')} />
         </div>
-        <HoursEditor value={draft.hours} issues={issues} onChange={(hours) => setDraft({ ...draft, hours })} />
+        <HoursEditor value={draft.hours} issues={issues} onChange={changeHours} />
         <div className="panel stack">
           <fieldset>
             <legend className="font-bold">Access and rules</legend>

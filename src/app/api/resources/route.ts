@@ -1,6 +1,6 @@
 import 'server-only';
 import bundled from '@/data/resources.json';
-import { fromResourceRow, toResourceRow, type ResourceRow } from '@/lib/rowMapping';
+import { fromResourceRow, toResourceWrite, type ResourceRow } from '@/lib/rowMapping';
 import {
   adminResponse,
   adminWrite,
@@ -22,7 +22,7 @@ export const runtime = 'nodejs';
 export async function GET(request: Request): Promise<Response> {
   const all = new URL(request.url).searchParams.get('scope') === 'all';
   if (all) {
-    const denied = denyUnauthorized(request);
+    const denied = await denyUnauthorized(request);
     if (denied) return denied;
   }
 
@@ -52,9 +52,7 @@ function writeResource(
   status: number,
 ): Promise<Response> {
   return adminWrite(request, validateResource, async (resource) => {
-    const row = toResourceRow(resource);
-    row.name = row.name.trim();
-    row.description = row.description.trim();
+    const row = toResourceWrite(resource);
     const saved = validateResource(fromResourceRow(await write(row)));
     if (!saved.ok) throw new UpstreamError(0);
     return adminResponse({ resource: saved.value }, status);

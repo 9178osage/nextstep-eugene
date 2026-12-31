@@ -109,6 +109,52 @@ it('applies the season only to opening dates and finds a real leap day', () => {
   });
 });
 
+describe('closures beyond the forecast', () => {
+  const closed = { kind: 'closed', label: 'Closed' };
+
+  it('distinguishes a long break from the last shift, including a special final day', () => {
+    const now = new Date('2026-01-05T20:00Z'); // Monday at noon.
+    const closedDates = ['2026-01-05', '2026-01-12', '2026-01-19'];
+    const hours: HoursSpec = {
+      kind: 'weekly', weekly: { mon: [{ open: '09:00', close: '11:00' }] },
+      season: { start: '01-01', end: '01-26' }, closedDates,
+    };
+    expect(getLiveStatus(hours, now)).toEqual(closed);
+    expect(getLiveStatus(hours, new Date('2026-01-12T20:00Z')).label).toBe('Closed · opens Jan 26, 9 AM');
+    const endsSunday = { ...hours, season: { start: '01-01', end: '01-25' } };
+    const over = { kind: 'closed', seasonStart: '2027-01-01', label: 'Closed for the season · opens Jan 1' };
+    expect(getLiveStatus(endsSunday, now)).toEqual(over);
+    const extra = { ...endsSunday, specialHours: [{ date: '2026-01-25', open: '22:00', close: '05:00' }] };
+    expect(getLiveStatus(extra, now)).toEqual(closed);
+    expect(getLiveStatus({ ...extra, closedDates: [...closedDates, '2026-01-25'] }, now)).toEqual(over);
+  });
+
+  it('keeps a winter break temporary across New Year and preserves non-seasonal behavior', () => {
+    const now = new Date('2026-12-20T20:00Z');
+    const closedDates = Array.from({ length: 20 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 20 + i)).toISOString().slice(0, 10));
+    const hours: HoursSpec = { kind: 'always', closedDates };
+    expect(getLiveStatus(hours, now)).toEqual(closed);
+    expect(getLiveStatus({ ...hours, season: { start: '11-15', end: '03-31' } }, now)).toEqual(closed);
+    expect(getLiveStatus({ ...hours, season: { start: '11-15', end: '01-08' } }, now)).toEqual({
+      kind: 'closed', seasonStart: '2027-11-15', label: 'Closed for the season · opens Nov 15',
+    });
+  });
+
+  it('counts Feb 29 as a possible final opening only in a leap year', () => {
+    function status(year: number) {
+      const closedDates = Array.from({ length: 15 }, (_, i) => `${year}-02-${14 + i}`);
+      return getLiveStatus({
+        kind: 'always', closedDates, season: { start: '11-15', end: '02-29' },
+      }, new Date(`${year}-02-14T20:00Z`));
+    }
+    expect(status(2027)).toEqual({
+      kind: 'closed', seasonStart: '2027-11-15', label: 'Closed for the season · opens Nov 15',
+    });
+    expect(status(2028)).toEqual(closed);
+  });
+});
+
 it('starts a Feb 29 window on the first day it can cover in a common year', () => {
   const season = { start: '02-29', end: '03-31' };
   const hours: HoursSpec = { kind: 'appointment', season };

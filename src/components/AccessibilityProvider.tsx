@@ -1,11 +1,13 @@
 'use client';
 
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
-import { DEFAULT_PREFS, KEYS, parsePrefs, readRaw, serializePrefs, writeRaw } from '@/lib/storage';
+import {
+  DEFAULT_PREFS, KEYS, parsePrefs, readLocalValue, serializePrefs, subscribeLocalChanges, writeLocalValue,
+} from '@/lib/storage';
 import type { Prefs } from '@/lib/types';
 
 let snapshot = DEFAULT_PREFS;
-let initialized = false;
+let stop: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
 function apply(prefs: Prefs) {
@@ -22,18 +24,23 @@ function apply(prefs: Prefs) {
 }
 
 function subscribe(fn: () => void) {
-  if (!initialized) {
-    initialized = true;
-    apply(parsePrefs(readRaw(KEYS.prefs)));
+  if (!listeners.size) {
+    stop = subscribeLocalChanges((key) => {
+      if (key === null || key === KEYS.prefs) apply(parsePrefs(readLocalValue(KEYS.prefs)));
+    });
+    apply(parsePrefs(readLocalValue(KEYS.prefs)));
   }
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+    if (!listeners.size) stop?.();
+  };
 }
 
 function update(patch: Partial<Prefs>) {
-  const prefs = { ...snapshot, ...patch };
+  const prefs = { ...parsePrefs(readLocalValue(KEYS.prefs)), ...patch };
+  writeLocalValue(KEYS.prefs, serializePrefs(prefs));
   apply(prefs);
-  writeRaw(KEYS.prefs, serializePrefs(prefs));
 }
 
 const Context = createContext(DEFAULT_PREFS);

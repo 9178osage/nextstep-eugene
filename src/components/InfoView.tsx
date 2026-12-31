@@ -8,7 +8,7 @@ import { formatPacificDateTime } from '@/lib/format';
 import {
   clearInstallPrompt, useInstallPrompt, useOfflineReady, useOnline, usePendingCount, useStandalone,
 } from '@/lib/hooks';
-import { queue } from '@/lib/offlineQueue';
+import { queue, waitingForReportQuota } from '@/lib/offlineQueue';
 import { clearAppData } from '@/lib/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useReportModal } from './ReportModalProvider';
@@ -23,19 +23,16 @@ export function InfoView() {
   const install = useInstallPrompt();
   const { openReport } = useReportModal();
   const [confirm, setConfirm] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState('');
+  const [sent, setSent] = useState<'sent' | 'dropped' | 'waiting' | null>(null);
   const Icon = ready ? CircleCheck : CircleAlert;
 
   async function sendNow() {
     setSending(true);
     const { kept, dropped } = await queue.flush();
     setSending(false);
-    const retry = APP_MODE === 'local'
-      ? 'Free up space on this phone, then try again.'
-      : 'Check your connection and try again.';
-    setSent(dropped.length ? 'Some reports did not go through. Please try again.'
-      : kept.length ? retry : 'Reports sent.');
+    setSent(dropped.length ? 'dropped' : kept.length ? 'waiting' : 'sent');
   }
 
   async function installApp() {
@@ -79,7 +76,15 @@ export function InfoView() {
               <Send aria-hidden="true" size={20} />{sending ? 'Sending…' : 'Send now'}
             </button>
           )}
-          {sent && <p role="status">{sent}</p>}
+          {sent && (
+            <p role="status">
+              {sent === 'dropped' ? 'Some reports did not go through. Please try again.'
+                : sent === 'sent' || !pending ? 'Reports sent.'
+                : APP_MODE === 'local' ? 'Free up space on this phone, then try again.'
+                : waitingForReportQuota() ? "We're busy. Keep this page open. We'll try again in a minute."
+                : 'Check your connection and try again.'}
+            </p>
+          )}
         </section>
         <section className="panel stack">
           {installed ? <h2>Installed on this phone</h2> : (
@@ -110,12 +115,14 @@ export function InfoView() {
           </button>
         </section>
       </div>
-      <ConfirmDialog open={confirm} title="Clear your data?" confirmLabel="Clear data"
+      <ConfirmDialog open={confirm} title="Clear your data?" busy={clearing}
+        confirmLabel={clearing ? 'Clearing…' : 'Clear data'}
         body={<>
           <p>This deletes your plan, settings, saved places, local changes, reports and offline files. Open the app online to save places again.</p>
           {pending > 0 && <strong>You will also lose {pending} unsent {pending === 1 ? 'report' : 'reports'}.</strong>}
         </>}
         onCancel={() => setConfirm(false)} onConfirm={async () => {
+          setClearing(true);
           await clearAppData();
           location.reload();
         }} />

@@ -77,14 +77,20 @@ test('the alphabetical preview is readable and the first live sort keeps the lis
     release();
   }
   await expect(first).toContainText('Open now');
+  const symbolSizes = await page.locator('article svg use').evaluateAll((icons) =>
+    icons.map((icon) => (icon as SVGUseElement).getBBox().width));
+  expect(symbolSizes.length).toBeGreaterThan(100);
+  expect(Math.min(...symbolSizes)).toBeGreaterThan(0);
   await page.waitForLoadState('networkidle');
   expect((await first.boundingBox())?.y).toBe(top);
   await expect(page.locator('body')).not.toHaveAttribute('data-large-shift', 'yes');
 });
 
-test('focus, pre-paint preferences and accessibility in both contrast modes', async ({ page }) => {
+test('focus, pre-paint preferences and accessibility in both contrast modes', async ({ page, browserName }) => {
   await page.goto('/');
-  await page.keyboard.press('Tab');
+  // Default macOS WebKit navigation includes links with Option-Tab.
+  const macWebKit = browserName === 'webkit' && process.platform === 'darwin';
+  await page.keyboard.press(macWebKit ? 'Alt+Tab' : 'Tab');
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await expect(page.locator(':focus-visible')).toHaveCSS('outline-width', '3px');
   for (const large of [false, true]) {
@@ -126,6 +132,46 @@ test('changing settings and progress stays local, and step links filter places',
   await expect(page.getByRole('article')).toHaveCount(15);
 });
 
+test('Get Help clears the category on the same page and Back restores it', async ({ page }) => {
+  await page.goto('/plan');
+  await page.getByRole('link', { name: 'Find help for this step' }).nth(1).click();
+  const food = page.getByRole('button', { name: 'Food', exact: true });
+  const all = page.getByRole('button', { name: 'All', exact: true });
+  await expect(food).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('article')).toHaveCount(5);
+  await page.getByRole('link', { name: 'Get Help' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(food).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('article')).toHaveCount(15);
+  await page.goBack();
+  await expect(page).toHaveURL('/?category=food');
+  await expect(food).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('article')).toHaveCount(5);
+  await page.goForward();
+  await expect(page).toHaveURL('/');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('article')).toHaveCount(15);
+});
+
+test('a suggestion can be completed from the keyboard', async ({ page }) => {
+  await page.goto('/info');
+  await page.getByRole('button', { name: 'Suggest a place' }).click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByLabel('Place name');
+  await name.fill('Reading room');
+  await name.press('Enter');
+  await expect(dialog.getByText('Please pick one.')).toBeVisible();
+  await dialog.getByRole('combobox').selectOption('day_center');
+  await name.press('Enter');
+  const details = dialog.getByLabel(/What do they offer/);
+  await details.fill('Books');
+  await details.press('Enter');
+  await expect(details).toHaveValue('Books\n');
+  await dialog.getByLabel('Hours (optional)').press('Enter');
+  await expect(dialog.getByText('Thanks! We got it.')).toBeVisible();
+});
+
 test('offline reload, navigation, saved progress and a local report survive reconnect', async ({ page, context }) => {
   await page.goto('/');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -143,6 +189,8 @@ test('offline reload, navigation, saved progress and a local report survive reco
   await page.getByRole('link', { name: 'Get Help' }).click();
   const report = page.getByRole('button', { name: 'Report a problem' }).first();
   await expect(page.getByText(/Saved info from/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /Website for Egan Warming Centers.*Needs internet/ }))
+    .toHaveAttribute('href', 'https://eganwarmingcenters.org/');
   await report.click();
   await expect(page.getByRole('dialog').getByRole('heading')).toBeFocused();
   await page.keyboard.press('Escape');

@@ -2,7 +2,7 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { getLiveStatus, isInSeason, nextSeasonStart } from '@/lib/hoursEngine';
-import type { Season } from '@/lib/types';
+import type { HoursSpec, Season } from '@/lib/types';
 import { arbAlwaysSpec, arbInstant, arbSeason, arbWeeklySpec } from '../helpers/arbitraries';
 import { referenceClock, referenceDate, referenceStatus } from '../helpers/referenceHours';
 
@@ -17,6 +17,26 @@ function nextStart(day: number, season: Season): string {
     previous = md;
   }
   throw new Error('No start found in eight years');
+}
+
+type Schedule = Extract<HoursSpec, { kind: 'weekly' | 'always' }>;
+const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+// Walk actual dates to the first day outside this window, including short windows
+// that end before the forecast does and years without a day between two windows.
+function reopensLater(hours: Schedule, day: number, season: Season, next: string): boolean {
+  for (let offset = 1; offset <= 366; offset++) {
+    const date = referenceDate(day + offset);
+    const md = date.slice(5);
+    if (date >= next) break;
+    const { start, end } = season;
+    if (start > end ? md > end && md < start : md < start || md > end) break;
+    if (offset <= 14 || hours.closedDates?.includes(date)) continue;
+    if (hours.kind === 'always') return true;
+    if (hours.specialHours?.some((period) => period.date === date)) return true;
+    if (hours.weekly[weekdays[new Date(date).getUTCDay()]]?.length) return true;
+  }
+  return false;
 }
 
 it('handles inclusive endpoints, cross-year windows and seasonal closures', () => {
@@ -44,14 +64,19 @@ it('handles inclusive endpoints, cross-year windows and seasonal closures', () =
       }
 
       const spec = { ...hours, season };
+      const afterForecast = (schedule: Schedule) =>
+        inside && reopensLater(schedule, day, season, seasonStart)
+          ? { kind: 'closed', label: 'Closed' } : closed;
       const expected = referenceStatus(spec, now);
       if (expected.kind === 'closed' && expected.changeAt === undefined) {
-        expect(getLiveStatus(spec, now)).toEqual(closed);
+        expect(getLiveStatus(spec, now)).toEqual(afterForecast(spec));
       } else {
         expect(getLiveStatus(spec, now).seasonStart).toBeUndefined();
       }
       const closedDates = Array.from({ length: 16 }, (_, i) => referenceDate(day - 1 + i));
-      expect(getLiveStatus({ ...spec, closedDates }, now)).toEqual(closed);
+      const longBreak = { ...spec, closedDates };
+      expect(getLiveStatus(longBreak, now)).toEqual(afterForecast(longBreak));
+      expect(getLiveStatus({ ...longBreak, season: undefined }, now)).toEqual({ kind: 'closed', label: 'Closed' });
     }),
     { numRuns: 300 },
   );

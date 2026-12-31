@@ -36,7 +36,10 @@ async function check(response: Response, status: number, expected: object, cache
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (url.endsWith('/rpc/nse_admin_attempt')) return Promise.resolve(Response.json([{ retry_after: 0 }]));
+    return fetch(url, init);
+  });
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
@@ -181,12 +184,32 @@ describe('cloud routes', () => {
     expect(response.headers.get('cache-control')).toBe(noStore);
     const data = await response.json();
     expect(data.mode).toBe('supabase');
+    expect(data.total).toBe(101);
     expect(data.reports).toHaveLength(100);
     expect(data.reports[0]).toMatchObject({ id, resourceName: 'Center', createdAt: report.submitted_at });
     const url = new URL(String(fetch.mock.calls[0][0]));
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      select: '*,resources(name)', status: 'eq.new', order: 'created_at.desc', limit: '100',
+      select: '*,resources(name)', status: 'eq.new', order: 'created_at.desc,id.desc', limit: '100', offset: '0',
     });
+  });
+
+  it('counts the status filter and reads past 100 even with a smaller upstream cap', async () => {
+    for (const bad of ['1.5', '-1', '1e2', '1x', '1000000000']) {
+      await check(await getReports(req('reports?offset=' + bad)), 400, { issues: [{ path: 'offset' }] });
+    }
+    fetch.mockResolvedValueOnce(Response.json([report], { headers: { 'Content-Range': '100-100/102' } }));
+    fetch.mockResolvedValueOnce(Response.json([report], { headers: { 'Content-Range': '101-101/102' } }));
+    await check(await getReports(req('reports?offset=100')), 200, { total: 102, reports: [{ id }, { id }] });
+    expect(fetch.mock.calls[0][0]).toContain('limit=100&offset=100');
+    expect(fetch.mock.calls[1][0]).toContain('limit=99&offset=101');
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get('Prefer')).toBe('count=exact');
+  });
+
+  it('returns an updated total when the last page was cleared by another moderator', async () => {
+    fetch.mockResolvedValueOnce(Response.json({ code: 'PGRST103' }, {
+      status: 416, headers: { 'Content-Range': '*/98' },
+    }));
+    await check(await getReports(req('reports?offset=100')), 200, { total: 98, reports: [] });
   });
 
   it.each(['new', 'resolved', 'dismissed'])('updates a report to %s and sets resolved_at', async (status) => {

@@ -205,6 +205,26 @@ it('keeps the original ID in memory when neither queue nor inbox storage is avai
   expect(listLocalReports()).toEqual([expect.objectContaining(result.report)]);
 });
 
+it('forgets an unsaved queue after a clear signal from another tab', async () => {
+  vi.resetModules();
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+  const { queue, startQueueSync } = await import('@/lib/offlineQueue');
+  const stop = startQueueSync();
+  try {
+    await queue.flush();
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Full'); });
+    expect(queue.enqueue(draft)).toMatchObject({ ok: true, persisted: false });
+    expect(queue.pendingCount()).toBe(1);
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    blocked.mockRestore();
+    expect(queue.pendingCount()).toBe(0);
+    expect(await queue.flush()).toEqual({ delivered: [], dropped: [], kept: [] });
+    expect(localStorage.getItem(KEYS.queue)).toBeNull();
+  } finally {
+    stop();
+  }
+});
+
 it('syncs on startup, reconnect and return to the page and unregisters on cleanup', async () => {
   const { queue, startQueueSync } = await import('@/lib/offlineQueue');
   const flush = vi.spyOn(queue, 'flush').mockResolvedValue({ delivered: [], kept: [], dropped: [] });
@@ -337,6 +357,32 @@ it('retains a cloud report through disconnection and retries with the same ID', 
   }
   expect(parseQueue(localStorage.getItem(cloudKey))).toEqual([]);
   expect(localStorage.getItem(KEYS.queue)).toBeNull();
+});
+
+it('keeps a throttled submission and retries the same UUID when a slot refills', async () => {
+  const cloud = await loadQueueFor('https://example.org');
+  vi.useFakeTimers();
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(new Response(null, { status: 201 }));
+  vi.stubGlobal('fetch', fetch);
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const stop = cloud.startQueueSync();
+  try {
+    cloud.queue.enqueue(draft);
+    await cloud.queue.flush();
+    expect(cloud.waitingForReportQuota()).toBe(true);
+    expect(cloud.queue.pendingCount()).toBe(1);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(59999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);
+    expect(cloud.queue.pendingCount()).toBe(0);
+    expect(cloud.waitingForReportQuota()).toBe(false);
+  } finally {
+    stop();
+  }
 });
 
 it('sends only legacy JWT keys as bearer tokens and aborts a stalled request', async () => {

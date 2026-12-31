@@ -9,7 +9,8 @@ export function getAdminState(env: NodeJS.ProcessEnv = process.env): {
   expected: string | null;
 } {
   const passcode = env.ADMIN_PASSCODE ?? '';
-  if (env.NODE_ENV === 'production' && passcode.length < MIN_PROD_PASSCODE_LENGTH) {
+  if (env.NODE_ENV === 'production' &&
+      (Array.from(passcode.trim()).length < MIN_PROD_PASSCODE_LENGTH || /\p{Cc}/u.test(passcode))) {
     return { state: 'disabled', expected: null };
   }
   if (!passcode) return { state: 'demo', expected: DEMO_PASSCODE };
@@ -28,7 +29,10 @@ export function checkAdmin(request: Request, env: NodeJS.ProcessEnv = process.en
   const { expected } = getAdminState(env);
   if (expected === null) return { ok: false, status: 503, error: 'admin_disabled' };
   const header = request.headers.get('authorization');
-  if (!header?.startsWith('Bearer ') || !safeEqual(header.slice(7), expected)) {
+  const credential = header?.startsWith('NSE-UTF8 ')
+    ? 'NSE-UTF8 ' + Buffer.from(expected, 'utf8').toString('base64')
+    : 'Bearer ' + expected;
+  if (!header || !safeEqual(header, credential)) {
     return { ok: false, status: 401, error: 'unauthorized' };
   }
   return { ok: true };

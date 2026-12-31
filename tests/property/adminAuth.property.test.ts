@@ -16,7 +16,7 @@ it('enables the right passcode for each environment and requires an exact Bearer
       fc.string(),
       (mode, code, other) => {
         const env: NodeJS.ProcessEnv = { NODE_ENV: mode, ADMIN_PASSCODE: code };
-        const disabled = mode === 'production' && (code?.length ?? 0) < 12;
+        const disabled = mode === 'production' && (code?.trim().length ?? 0) < 12;
         const expected = code || 'eugene-demo';
         expect(getAdminState(env)).toEqual({
           state: disabled ? 'disabled' : code ? 'enabled' : 'demo',

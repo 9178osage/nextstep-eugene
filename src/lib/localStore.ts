@@ -1,15 +1,26 @@
-import { KEYS, readRaw, writeRaw } from './storage';
+import {
+  KEYS, readLocalValue, readRaw, subscribeLocalChanges, writeLocalValue, writeRaw,
+} from './storage';
 import type { LocalStoreData, QueuedReport, ReportStatus, Resource, StoredReport } from './types';
 import { normalizeReportDraft, validateResource } from './validation';
 import { isReportStatus } from './vocab';
 
 const listeners = new Set<() => void>();
-let unsavedResources: string | null = null;
+let stop: (() => void) | undefined;
 let revision = 0;
 
 export function subscribeLocalStore(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  stop ??= subscribeLocalChanges((key) => {
+    if (key === null || key === KEYS.localResources || key === KEYS.localReports) notify();
+  });
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      stop?.();
+      stop = undefined;
+    }
+  };
 }
 
 export function getLocalRevision(): number {
@@ -45,15 +56,14 @@ export function parseLocalStore(raw: string | null): LocalStoreData {
 }
 
 export function getLocalUpserts(): Record<string, Resource> {
-  return parseLocalStore(unsavedResources ?? readRaw(KEYS.localResources)).upserts;
+  return parseLocalStore(readLocalValue(KEYS.localResources)).upserts;
 }
 
 export function saveLocalResource(resource: Resource): boolean {
   if (!validateResource(resource).ok) return false;
   const upserts = { ...getLocalUpserts(), [resource.id]: resource };
   const raw = JSON.stringify({ version: 1, upserts });
-  const saved = writeRaw(KEYS.localResources, raw);
-  unsavedResources = saved ? null : raw;
+  const saved = writeLocalValue(KEYS.localResources, raw);
   notify();
   return saved;
 }

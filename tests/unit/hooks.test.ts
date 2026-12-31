@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  captureInstallPrompt, clearInstallPrompt, useInstallPrompt, useNow, useOfflineReady,
+  captureInstallPrompt, clearInstallPrompt, navigateToAllCategories, useInstallPrompt, useNow, useOfflineReady,
   useOnline, useStandalone, useUrlCategory,
 } from '@/lib/hooks';
 import { getServerSnapshot, roadmap, setStep, usePlanProgress } from '@/lib/planProgress';
@@ -55,6 +55,12 @@ it('shares category URL changes, preserves other parameters and responds to hist
   history.replaceState(null, '', '/?category=shelter');
   act(() => { window.dispatchEvent(new Event('popstate')); });
   expect(result.current[0]).toBe('shelter');
+  const length = history.length;
+  act(navigateToAllCategories);
+  expect(location.search).toBe('');
+  expect(history.length).toBe(length + 1);
+  expect(result.current[0]).toBe('all');
+  expect(other.result.current[0]).toBe('all');
 });
 
 it('tracks connectivity, install prompt and standalone mode', () => {

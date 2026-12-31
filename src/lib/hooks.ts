@@ -73,8 +73,14 @@ function setCategory(category: Category): void {
   const url = new URL(location.href);
   if (category === 'all') url.searchParams.delete('category');
   else url.searchParams.set('category', category);
-  // replaceState does not fire popstate, so notify other subscribers here.
   history.replaceState(history.state, '', url);
+  categoryListeners.forEach((listener) => listener());
+}
+
+// A same-page navigation should keep the filtered view in Back history.
+// Neither pushState nor replaceState fires popstate, so notify the store directly.
+export function navigateToAllCategories(): void {
+  history.pushState(null, '', '/');
   categoryListeners.forEach((listener) => listener());
 }
 

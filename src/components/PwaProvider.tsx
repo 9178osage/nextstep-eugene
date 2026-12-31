@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { APP_VERSION } from '@/lib/config';
+import { refresh } from '@/lib/dataService';
 import { captureInstallPrompt, clearInstallPrompt } from '@/lib/hooks';
 import { startQueueSync } from '@/lib/offlineQueue';
 
@@ -24,6 +25,12 @@ async function setupWorker() {
 export function PwaProvider() {
   useEffect(() => {
     const stop = startQueueSync();
+    // Frozen pages can miss online/storage events. Keep the catalog in the shared shell
+    // so the help, info and local admin routes all reuse one bundled copy.
+    function resume(event: PageTransitionEvent) {
+      if (event.persisted && (location.pathname === '/' || location.pathname === '/info')) void refresh();
+    }
+    window.addEventListener('pageshow', resume);
     window.addEventListener('beforeinstallprompt', captureInstallPrompt);
     window.addEventListener('appinstalled', clearInstallPrompt);
     const load = () => { void setupWorker().catch(() => console.warn('Offline setup failed.')); };
@@ -31,6 +38,7 @@ export function PwaProvider() {
     else window.addEventListener('load', load, { once: true });
     return () => {
       stop();
+      window.removeEventListener('pageshow', resume);
       window.removeEventListener('load', load);
       window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
       window.removeEventListener('appinstalled', clearInstallPrompt);

@@ -40,14 +40,18 @@ function getStorage(area: StorageArea): Storage | null {
   }
 }
 
+// Keep an unavailable store distinct from a successfully read, missing key.
+function readItem(key: string, area: StorageArea): string | null | undefined {
+  try {
+    return getStorage(area)?.getItem(key);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The stored string, or null when the key is missing or storage can't be read. */
 export function readRaw(key: string, area: StorageArea = 'local'): string | null {
-  try {
-    const value = getStorage(area)?.getItem(key);
-    return typeof value === 'string' ? value : null;
-  } catch {
-    return null;
-  }
+  return readItem(key, area) ?? null;
 }
 
 /** True when the value was saved. False when storage is missing, blocked, or full. */
@@ -71,6 +75,86 @@ export function removeKey(key: string, area: StorageArea = 'local'): void {
   }
 }
 
+// Only stores that can work in memory opt in. The queue and inbox still require
+// a durable write to acknowledge a report. Never cache session credentials here.
+const memory = new Map<string, { saved: string | null; value: string | null }>();
+
+export function readLocalValue(key: string): string | null {
+  const cached = memory.get(key);
+  const raw = readItem(key, 'local');
+  // Recheck the last durable value even before the storage event arrives. Keep
+  // a failed write in memory only while that underlying value remains unchanged.
+  if (raw === undefined || raw === cached?.saved) return cached?.value ?? null;
+  memory.set(key, { saved: raw, value: raw });
+  return raw;
+}
+
+export function writeLocalValue(key: string, value: string): boolean {
+  const written = writeRaw(key, value);
+  const raw = written ? value : readItem(key, 'local');
+  const saved = raw === undefined ? memory.get(key)?.saved ?? null : raw;
+  memory.set(key, { saved, value });
+  return written;
+}
+
+const listeners = new Set<(key: string | null) => void>();
+let clearChannel: BroadcastChannel | undefined;
+const clearSignal = 'nse:clear';
+
+function changed(key: string | null) {
+  if (key === null) {
+    memory.clear();
+    // Session storage is per-tab, so each tab must remove its own admin session.
+    removeAppKeys('session');
+  }
+  for (const listener of listeners) {
+    try {
+      listener(key);
+    } catch {
+      // A failed view update must not interrupt a clear or block the other stores.
+      console.warn('Could not refresh a local view.');
+    }
+  }
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.storageArea && event.storageArea !== getStorage('local')) return;
+  if (event.key === clearSignal) {
+    if (event.newValue !== null) changed(null);
+    return;
+  }
+  if (event.key !== null) {
+    if (!event.key.startsWith(KEY_PREFIX)) return;
+    if (event.newValue === null) memory.delete(event.key);
+  }
+  changed(event.key);
+}
+
+/** A null key signals a full clear, including values that never reached disk. */
+export function subscribeLocalChanges(listener: (key: string | null) => void): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1) {
+    window.addEventListener('storage', onStorage);
+    // Removing a missing key emits no storage event. Send a clear signal with no user data.
+    try {
+      if (window.BroadcastChannel) {
+        clearChannel = new window.BroadcastChannel(clearSignal);
+        clearChannel.onmessage = () => changed(null);
+      }
+    } catch {
+      // Some browser settings block cross-tab channels.
+    }
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      window.removeEventListener('storage', onStorage);
+      clearChannel?.close();
+      clearChannel = undefined;
+    }
+  };
+}
+
 /**
  * Deletes the App's data from this browser: Cache Storage caches whose names start with `nse-`,
  * then localStorage and sessionStorage keys that start with `nse:`. Data under other names is kept.
@@ -80,7 +164,14 @@ export async function clearAppData(): Promise<void> {
   await deleteAppCaches();
   // Keys go last, so a key written while the caches were being deleted is removed too.
   removeAppKeys('local');
-  removeAppKeys('session');
+  // Old browsers without BroadcastChannel can still alert tabs with only unsaved data.
+  try {
+    if (clearChannel) clearChannel.postMessage(null);
+    else if (writeRaw(clearSignal, '1')) removeKey(clearSignal);
+  } catch {
+    if (writeRaw(clearSignal, '1')) removeKey(clearSignal);
+  }
+  changed(null);
 }
 
 async function deleteAppCaches(): Promise<void> {

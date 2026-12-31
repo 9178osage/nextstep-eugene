@@ -26,10 +26,10 @@ function checked<T>(value: unknown, issues: ValidationIssue[]): Result<T> {
 }
 
 function isWebUrl(value: unknown): boolean {
-  if (typeof value !== 'string' || value.length > LIMITS.url) return false;
+  if (typeof value !== 'string' || value.length > LIMITS.url || !/^https?:\/\/[^\s/?#\\]/i.test(value)) return false;
   try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
+    const url = new URL(value);
+    return !url.username && !url.password;
   } catch {
     return false;
   }

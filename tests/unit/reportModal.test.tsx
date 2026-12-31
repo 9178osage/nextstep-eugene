@@ -117,6 +117,26 @@ it('warns the user to keep the page open if the pending report only exists in me
   expect(screen.queryByText(/Saved on this phone/)).not.toBeInTheDocument();
 });
 
+it('advances and submits with Enter in single-line fields but preserves newlines in details', async () => {
+  const user = userEvent.setup();
+  const { sender } = openForm('Suggest');
+  const name = screen.getByRole('textbox', { name: 'Place name' });
+  await user.type(name, 'Library{Enter}');
+  expect(screen.getByRole('combobox')).toHaveAccessibleDescription('Please pick one.');
+  await user.selectOptions(screen.getByRole('combobox'), 'day_center');
+  await user.type(name, '{Enter}');
+  const details = screen.getByLabelText(/What do they offer/);
+  await user.type(details, 'Water{Enter}Books');
+  expect(details).toHaveValue('Water\nBooks');
+  expect(sender).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText('Hours (optional)'), 'All day{Enter}');
+  expect(await screen.findByText('Thanks! We got it.')).toHaveFocus();
+  expect(sender).toHaveBeenCalledTimes(1);
+  expect(sender).toHaveBeenCalledWith(expect.objectContaining({
+    placeName: 'Library', placeCategory: 'day_center', placeDetails: 'Water\nBooks', placeHours: 'All day',
+  }));
+});
+
 it('explains how to retry when the local inbox has no room for the queued report', async () => {
   vi.spyOn(config, 'APP_MODE', 'get').mockReturnValue('local');
   const { sender } = openForm('Report');

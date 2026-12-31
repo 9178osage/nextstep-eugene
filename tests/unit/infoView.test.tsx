@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { InfoView } from '@/components/InfoView';
 import { PwaProvider } from '@/components/PwaProvider';
 import { ReportModalProvider } from '@/components/ReportModalProvider';
@@ -111,8 +113,25 @@ it('warns about unsent reports, respects cancellation, and reloads after clearin
   expect(localStorage.getItem(KEYS.queue)).toBe('saved');
   expect(reload).not.toHaveBeenCalled();
   fireEvent.click(clear);
-  fireEvent.click(screen.getByRole('button', { name: 'Clear data' }));
+  const confirm = screen.getByRole('button', { name: 'Clear data' });
+  fireEvent.click(confirm);
+  expect(confirm).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  fireEvent.click(confirm);
+  const escape = new Event('cancel', { cancelable: true });
+  fireEvent(screen.getByRole('dialog'), escape);
+  expect(escape.defaultPrevented).toBe(true);
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   expect(localStorage.getItem(KEYS.queue)).toBeNull();
   expect(localStorage.getItem('unrelated')).toBe('keep');
+});
+
+it('opens the initial confirmation once even when Strict Mode replays its effect', () => {
+  const show = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+  render(<StrictMode>
+    <ConfirmDialog open title="Clear?" body="Clear this phone." confirmLabel="Clear"
+      onCancel={vi.fn()} onConfirm={vi.fn()} />
+  </StrictMode>);
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('dialog')).toHaveAttribute('open');
 });

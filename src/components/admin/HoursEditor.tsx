@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { DayKey, HoursSpec, TimeRange, ValidationIssue } from '@/lib/types';
 import { DAY_KEYS, DAY_LABELS } from '@/lib/vocab';
@@ -8,6 +8,27 @@ interface Props {
   value: HoursSpec;
   onChange(hours: HoursSpec): void;
   issues: ValidationIssue[];
+}
+
+// Keep React keys in the editor, separate from values sent to the form and API.
+type Row<T> = { key: number; value: T };
+type Week = Partial<Record<DayKey, Row<TimeRange>[]>>;
+
+function rows<T>(items: T[] = []): Row<T>[] {
+  return items.map((value, key) => ({ key, value }));
+}
+
+function values<T>(items: Row<T>[]): T[] {
+  return items.map(({ value }) => value);
+}
+
+function weeklyHours(week: Week) {
+  const weekly: Partial<Record<DayKey, TimeRange[]>> = {};
+  for (const day of DAY_KEYS) {
+    const periods = week[day];
+    if (periods?.length) weekly[day] = values(periods);
+  }
+  return weekly;
 }
 
 function PeriodFields({ prefix, range, issues, update }: {
@@ -36,40 +57,51 @@ function PeriodFields({ prefix, range, issues, update }: {
 
 export function HoursEditor({ value, onChange, issues }: Props) {
   // Retain fields if the moderator switches back to the earlier hours type.
-  const [week, setWeek] = useState(value.kind === 'weekly' ? value.weekly : {});
-  const [special, setSpecial] = useState(value.kind === 'weekly' ? value.specialHours ?? [] : []);
-  const [daysOff, setDaysOff] = useState('closedDates' in value ? value.closedDates ?? [] : []);
+  const [week, setWeek] = useState<Week>(() => {
+    const initial: Week = {};
+    if (value.kind === 'weekly') {
+      for (const day of DAY_KEYS) initial[day] = rows(value.weekly[day]);
+    }
+    return initial;
+  });
+  const [special, setSpecial] = useState(() => rows(value.kind === 'weekly' ? value.specialHours : []));
+  const [daysOff, setDaysOff] = useState(() => rows('closedDates' in value ? value.closedDates : []));
+  const nextKey = useRef(-1);
+
+  function add<T>(item: T): Row<T> {
+    return { key: nextKey.current--, value: item };
+  }
 
   function chooseKind(kind: string) {
     const common = { note: value.note, season: value.season };
+    const closedDates = daysOff.length ? values(daysOff) : undefined;
     if (kind === 'weekly') {
       onChange({
-        ...common, kind, weekly: week, closedDates: daysOff,
-        specialHours: special.length ? special : undefined,
+        ...common, kind, weekly: weeklyHours(week), closedDates,
+        specialHours: special.length ? values(special) : undefined,
       });
     }
-    if (kind === 'always') onChange({ ...common, kind, closedDates: daysOff });
+    if (kind === 'always') onChange({ ...common, kind, closedDates });
     if (kind === 'appointment' || kind === 'varies') onChange({ ...common, kind });
   }
 
   function exceptions(periods: typeof special) {
     if (value.kind !== 'weekly') return;
     setSpecial(periods);
-    onChange({ ...value, specialHours: periods.length ? periods : undefined });
+    onChange({ ...value, specialHours: periods.length ? values(periods) : undefined });
   }
 
-  function ranges(day: DayKey, periods: TimeRange[]) {
+  function ranges(day: DayKey, periods: Row<TimeRange>[]) {
     if (value.kind !== 'weekly') return;
     const next = { ...week, [day]: periods };
-    if (!periods.length) delete next[day];
     setWeek(next);
-    onChange({ ...value, weekly: next });
+    onChange({ ...value, weekly: weeklyHours(next) });
   }
 
-  function closures(dates: string[]) {
+  function closures(dates: Row<string>[]) {
     if (value.kind !== 'weekly' && value.kind !== 'always') return;
     setDaysOff(dates);
-    onChange({ ...value, closedDates: dates.length ? dates : undefined });
+    onChange({ ...value, closedDates: dates.length ? values(dates) : undefined });
   }
 
   function season(key: 'start' | 'end', text: string) {
@@ -104,16 +136,16 @@ export function HoursEditor({ value, onChange, issues }: Props) {
                 <div className="flex justify-between items-center">
                   <strong>{label}</strong>
                   <button type="button" aria-label={`Add hours for ${label}`}
-                    onClick={() => ranges(day, [...periods, { open: '', close: '' }])}>
+                    onClick={() => ranges(day, [...periods, add({ open: '', close: '' })])}>
                     <Plus size={20} aria-hidden="true" />Add hours
                   </button>
                 </div>
-                {periods.map((range, index) => {
+                {periods.map(({ key, value: range }, index) => {
                   const prefix = `hours.weekly.${day}[${index}]`;
                   const update = (change: Partial<TimeRange>) =>
-                    ranges(day, periods.map((r, i) => i === index ? { ...r, ...change } : r));
+                    ranges(day, periods.map((row) => row.key === key ? { key, value: { ...range, ...change } } : row));
                   return (
-                    <fieldset key={index} className="min-w-0 mb-2">
+                    <fieldset key={key} className="min-w-0 mb-2">
                       <legend className="sr-only">{label} hours {index + 1}</legend>
                       <PeriodFields prefix={prefix} range={range} issues={issues} update={update} />
                       <button type="button" aria-label={`Remove ${label} hours ${index + 1}`}
@@ -131,12 +163,12 @@ export function HoursEditor({ value, onChange, issues }: Props) {
             <p className="text-ink-muted">
               These replace all hours for that date. Add each time the place opens. Days off still apply.
             </p>
-            {special.map((range, index) => {
+            {special.map(({ key, value: range }, index) => {
               const prefix = `hours.specialHours[${index}]`;
               const update = (change: Partial<typeof range>) =>
-                exceptions(special.map((period, i) => i === index ? { ...period, ...change } : period));
+                exceptions(special.map((row) => row.key === key ? { key, value: { ...range, ...change } } : row));
               return (
-                <fieldset key={index} className="min-w-0 mt-2">
+                <fieldset key={key} className="min-w-0 mt-2">
                   <legend className="sr-only">Special hours {index + 1}</legend>
                   <Field label="Date" type="date" path={`${prefix}.date`} issues={issues}
                     value={range.date} onChange={(date) => update({ date })} />
@@ -148,7 +180,7 @@ export function HoursEditor({ value, onChange, issues }: Props) {
                 </fieldset>
               );
             })}
-            <button type="button" onClick={() => exceptions([...special, { date: '', open: '', close: '' }])}>
+            <button type="button" onClick={() => exceptions([...special, add({ date: '', open: '', close: '' })])}>
               <Plus aria-hidden="true" size={20} />Add special hours
             </button>
           </div>
@@ -168,18 +200,18 @@ export function HoursEditor({ value, onChange, issues }: Props) {
       </div>
       {(value.kind === 'weekly' || value.kind === 'always') && (
         <div>
-          {daysOff.map((date, index) => (
-            <div key={index} className="flex items-end gap-2">
+          {daysOff.map(({ key, value: date }, index) => (
+            <div key={key} className="flex items-end gap-2">
               <Field label={`Day off ${index + 1}`} type="date" issues={issues}
                 path={`hours.closedDates[${index}]`} value={date}
-                onChange={(text) => closures(daysOff.map((d, i) => i === index ? text : d))} />
+                onChange={(text) => closures(daysOff.map((row) => row.key === key ? { key, value: text } : row))} />
               <button type="button" aria-label={`Remove day off ${index + 1}`}
                 onClick={() => closures(daysOff.filter((_, i) => i !== index))}>
                 <Trash2 aria-hidden="true" size={21} />
               </button>
             </div>
           ))}
-          <button type="button" onClick={() => closures([...daysOff, ''])}>
+          <button type="button" onClick={() => closures([...daysOff, add('')])}>
             <Plus aria-hidden="true" size={20} />Add a day off
           </button>
         </div>

@@ -51,7 +51,7 @@ it('uses private same-origin requests and unwraps admin responses', async () => 
 it.each([
   [401, 'unauthorized', 'unauthorized'], [503, 'admin_disabled', 'disabled'],
   [503, 'missing_config', 'missing_config'], [409, 'local_mode', 'local_mode'],
-  [400, 'invalid_body', 'invalid'], [409, 'id_taken', 'invalid'],
+  [400, 'invalid_body', 'invalid'], [409, 'id_taken', 'id_taken'], [429, 'rate_limited', 'rate_limited'],
   [413, 'body_too_large', 'invalid'], [502, 'upstream_error', 'upstream'],
 ] as const)('maps %i %s to %s', async (status, error, kind) => {
   const issues = [{ path: 'id', message: 'Try again.' }];
